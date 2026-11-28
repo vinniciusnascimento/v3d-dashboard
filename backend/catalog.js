@@ -5,11 +5,27 @@ const catalog = express.Router();
 const storeOrigin = 'https://site-v3d.vercel.app';
 const imageTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
+// Desenvolvimento local: http://localhost ou http://127.0.0.1, em qualquer porta.
+const localOrigin = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
+
+function isAllowedOrigin(origin) {
+    return origin === storeOrigin || localOrigin.test(origin || '');
+}
+
 function allowStoreOrigin(req, res) {
     res.vary('Origin');
-    if (req.get('Origin') !== storeOrigin) return false;
-    res.set('Access-Control-Allow-Origin', storeOrigin);
+    const origin = req.get('Origin');
+    if (!isAllowedOrigin(origin)) return false;
+    res.set('Access-Control-Allow-Origin', origin);
     return true;
+}
+
+function fromAllowedReferer(req) {
+    try {
+        return isAllowedOrigin(new URL(req.get('Referer')).origin);
+    } catch {
+        return false;
+    }
 }
 
 catalog.get('/produtos', async (req, res, next) => {
@@ -29,7 +45,7 @@ catalog.get('/produtos', async (req, res, next) => {
 catalog.get('/produtos/:id/imagem', async (req, res, next) => {
     const fromStore = allowStoreOrigin(req, res);
     // Imagens carregadas por <img> podem chegar s? com Referer.
-    if (!fromStore && !req.get('Referer')?.startsWith(`${storeOrigin}/`)) return next();
+    if (!fromStore && !fromAllowedReferer(req)) return next();
 
     if (!/^[1-9][0-9]{0,9}$/.test(req.params.id)) return res.sendStatus(404);
 
