@@ -762,6 +762,15 @@ main h1 {
   height: 12px;
 }
 
+a.spec-chip {
+  text-decoration: none;
+}
+
+a.spec-chip:hover {
+  color: var(--text);
+  border-color: currentColor;
+}
+
 .product-colors {
   display: flex;
   flex-wrap: wrap;
@@ -1309,8 +1318,42 @@ main h1 {
   white-space: pre-wrap;
 }
 
-.order-detail-notes.is-empty {
+.order-detail-notes.is-empty,
+.order-detail-item dd.is-empty {
   color: var(--text-muted);
+}
+
+.makerworld-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.makerworld-link:hover {
+  text-decoration: underline;
+}
+
+.makerworld-link svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.makerworld-links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.product-card {
+  cursor: pointer;
 }
 
 /* ============================================================
@@ -1430,6 +1473,39 @@ main h1 {
 
 [data-theme="dark"] .finance-profit-card.is-negative h2 {
   color: #FCA5A5;
+}
+
+.finance-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.finance-header-actions button {
+  white-space: nowrap;
+}
+
+.finance-header-actions .btn-cancel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.finance-header-actions .btn-cancel:not(:disabled):hover {
+  background: var(--background);
+}
+
+.finance-header-actions .btn-cancel:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.finance-header-actions .btn-cancel svg {
+  width: 18px;
+  height: 18px;
 }
 
 /* Dígitos de largura fixa: o valor não "treme" enquanto o número conta */
@@ -1768,6 +1844,11 @@ main h1 {
     width: 100%;
   }
 
+  .finance-header-actions,
+  .finance-header-actions .btn-cancel {
+    width: 100%;
+  }
+
   .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
@@ -1923,29 +2004,49 @@ main h1 {
 .inst-progress { height: 8px; margin-top: 14px; border-radius: 999px; background: var(--border); overflow: hidden; }
 .inst-progress div { height: 100%; border-radius: 999px; background: var(--primary); transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
 
+.installment-toolbar,
+.installment-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.installment-toolbar p,
+.installments-empty {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.installment-form {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+}
+
+.installment-form[hidden],
+.installment-form [hidden] { display: none; }
+.installment-actions { justify-content: flex-end; margin-top: 14px; }
+.installment-toolbar button:disabled { opacity: 0.6; cursor: not-allowed; }
+
 .installment-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-left: 4px solid #D97706;
   border-radius: 12px;
   background: var(--surface);
-  transition: border-color 0.2s, background 0.2s;
 }
-.installment-row.is-paid { border-color: var(--primary); background: var(--primary-light); }
-.inst-check { display: flex; align-items: center; gap: 12px; cursor: pointer; }
-.inst-check input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--primary); cursor: pointer; }
+
 .inst-info { display: flex; flex-direction: column; gap: 2px; }
-.inst-info strong { font-size: 14px; }
+.inst-info strong { font-size: 14px; overflow-wrap: anywhere; }
 .inst-info small { font-size: 13px; color: var(--text-muted); }
-.inst-date { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
-.inst-date span { font-size: 11px; color: var(--text-muted); }
-.installment-row input[type="date"] { padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); max-width: 150px; font-family: inherit; }
+
 @media (max-width: 520px) {
   .inst-stats { grid-template-columns: 1fr 1fr; }
-  .installment-row { flex-wrap: wrap; }
-  .inst-date { align-items: flex-start; width: 100%; }
-  .installment-row input[type="date"] { max-width: none; width: 100%; }
 }
 
 /* Selo de situação da parcela (verde = paga, laranja = pendente, azul = parcial) */
@@ -1966,7 +2067,6 @@ main h1 {
 .pay-badge[data-state="paid"]    { --pay-color: var(--primary); }
 .pay-badge[data-state="partial"] { --pay-color: #2563EB; }
 .pay-badge[data-state="pending"] { --pay-color: #D97706; }
-.inst-check .pay-badge { margin-left: 4px; }
 /* ============================================================
    Financeiro: responsividade
    ============================================================ */
@@ -1981,7 +2081,6 @@ main h1 {
 .modal-header h2,
 .modal-header p { overflow-wrap: anywhere; }
 .modal-header .icon-button { flex-shrink: 0; margin-left: 12px; }
-.inst-check { flex-wrap: wrap; }
 
 /* Tabelas viram cartões em telas estreitas */
 @media (max-width: 760px) {
