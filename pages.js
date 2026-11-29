@@ -4,6 +4,7 @@ const allLinks = document.querySelectorAll("a")
 const productsLink = document.querySelector(".linkProducts")
 const ordersLink = document.querySelector(".linkOrders")
 const financeLink = document.querySelector(".linkFinance")
+const budgetsLink = document.querySelector(".linkBudgets")
 
 // Parcelas do cartão de crédito (1x = à vista)
 const installmentsOptionsHtml = Array.from({ length: 12 }, (_, i) =>
@@ -950,4 +951,209 @@ function financePage() {
     `;
     lucide.createIcons();
     initFinancePage(); // definida no finance.js
+}
+
+function budgetsPage() {
+    removeClasses()
+    budgetsLink.classList.add("active")
+    budgetsLink.setAttribute("aria-current", "page")
+
+    content.innerHTML = `
+<header class="page-header">
+    <div>
+        <h1>Orçamentos</h1>
+        <p>Pedidos de orçamento que precisamos montar e enviar aos clientes.</p>
+    </div>
+
+    <button type="button" class="btn-primary" id="new-budget">
+        <i data-lucide="plus"></i>
+        Novo orçamento
+    </button>
+</header>
+
+<!-- Indicadores -->
+<section class="stats-grid budget-stats">
+    <div class="stat-card">
+        <div class="stat-info">
+            <span>A fazer</span>
+            <h2 id="budget-stat-pending">0</h2>
+        </div>
+        <div class="stat-icon"><i data-lucide="file-pen-line"></i></div>
+    </div>
+
+    <div class="stat-card budget-stat-late">
+        <div class="stat-info">
+            <span>Atrasados para envio</span>
+            <h2 id="budget-stat-late">0</h2>
+        </div>
+        <div class="stat-icon"><i data-lucide="alarm-clock"></i></div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-info">
+            <span>Aguardando resposta</span>
+            <h2 id="budget-stat-sent">0</h2>
+        </div>
+        <div class="stat-icon"><i data-lucide="send"></i></div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-info">
+            <span>Valor em negociação</span>
+            <h2 id="budget-stat-value">R$ 0,00</h2>
+        </div>
+        <div class="stat-icon"><i data-lucide="hand-coins"></i></div>
+    </div>
+</section>
+
+<section class="products-section">
+    <div class="budget-toolbar">
+        <div class="budget-tabs" role="tablist" aria-label="Filtrar orçamentos por situação" id="budget-tabs">
+            <button type="button" role="tab" class="budget-tab" data-filter="pendente" aria-selected="true">A fazer <span class="budget-tab-count" data-count="pendente">0</span></button>
+            <button type="button" role="tab" class="budget-tab" data-filter="enviado" aria-selected="false">Enviados <span class="budget-tab-count" data-count="enviado">0</span></button>
+            <button type="button" role="tab" class="budget-tab" data-filter="aprovado" aria-selected="false">Aprovados <span class="budget-tab-count" data-count="aprovado">0</span></button>
+            <button type="button" role="tab" class="budget-tab" data-filter="recusado" aria-selected="false">Recusados <span class="budget-tab-count" data-count="recusado">0</span></button>
+            <button type="button" role="tab" class="budget-tab" data-filter="todos" aria-selected="false">Todos <span class="budget-tab-count" data-count="todos">0</span></button>
+        </div>
+
+        <div class="search-box">
+            <i data-lucide="search"></i>
+            <input type="search" id="search-budgets" placeholder="Buscar por cliente, pedido ou número (ex: ORC-004)...">
+        </div>
+    </div>
+
+    <div id="budgets-list" class="budgets-grid" aria-live="polite"></div>
+</section>
+
+<!-- Modal de novo / editar orçamento -->
+<div class="modal-overlay" id="budget-modal" hidden>
+    <div class="product-modal" role="dialog" aria-modal="true" aria-labelledby="budget-modal-title">
+
+        <div class="modal-header">
+            <div>
+                <h2 id="budget-modal-title">Novo orçamento</h2>
+                <p id="budget-modal-subtitle">Registre o pedido do cliente; o valor pode ser definido depois.</p>
+            </div>
+            <button type="button" class="icon-button" data-close-modal aria-label="Fechar">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+
+        <form id="budget-form">
+            <div class="form-body">
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="budget-customer">Cliente *</label>
+                        <input type="text" id="budget-customer" placeholder="Nome do cliente" required maxlength="120">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="budget-contact">Contato</label>
+                        <input type="text" id="budget-contact" placeholder="WhatsApp, e-mail ou @instagram" maxlength="120">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="budget-request">O que o cliente pediu *</label>
+                    <textarea id="budget-request" rows="4" maxlength="2000" required
+                        placeholder="Ex: 20 chaveiros com logo da empresa, cores azul e branco, entrega em dezembro"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="budget-images-input">Imagens de referência</label>
+                    <label class="upload-area budget-upload" id="budget-upload-area" for="budget-images-input">
+                        <i data-lucide="image-plus"></i>
+                        <strong>Adicionar imagens</strong>
+                        <span>Arraste ou clique para selecionar · PNG, JPG ou WebP até 2 MB · máx. 8</span>
+                        <input type="file" id="budget-images-input" accept="image/png,image/jpeg,image/webp" multiple hidden>
+                    </label>
+                    <div class="budget-thumbs" id="budget-thumbs"></div>
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="budget-price">Valor do orçamento (R$)</label>
+                        <input type="number" id="budget-price" min="0" step="0.01" placeholder="A definir">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="budget-due">Enviar orçamento até</label>
+                        <input type="date" id="budget-due">
+                    </div>
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="budget-payment">Forma de pagamento</label>
+                        <select id="budget-payment">${paymentOptionsHtml}</select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="budget-installments">Parcelas</label>
+                        <select id="budget-installments">${installmentsOptionsHtml}</select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="budget-notes">Observações (saem no PDF)</label>
+                    <textarea id="budget-notes" rows="3" maxlength="500"
+                        placeholder="Ex: prazo de produção de 7 dias úteis após aprovação"></textarea>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn-cancel" data-close-modal>Cancelar</button>
+                <button type="submit" class="btn-primary" id="budget-submit">
+                    <i data-lucide="check"></i>
+                    Salvar orçamento
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: aprovar e converter em pedido -->
+<div class="modal-overlay" id="budget-convert-modal" hidden>
+    <div class="product-modal confirm-modal" role="dialog" aria-modal="true" aria-labelledby="budget-convert-title">
+        <div class="confirm-body">
+            <div class="confirm-icon budget-confirm-success"><i data-lucide="badge-check"></i></div>
+            <h2 id="budget-convert-title">Cliente aprovou?</h2>
+            <p id="budget-convert-text">O orçamento vira um pedido na coluna Aguardando.</p>
+            <div class="form-group budget-convert-deadline">
+                <label for="budget-convert-deadline">Prazo de entrega do pedido</label>
+                <input type="date" id="budget-convert-deadline">
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn-cancel" data-close-modal>Cancelar</button>
+            <button type="button" class="btn-primary" id="confirm-budget-convert">
+                <i data-lucide="clipboard-check"></i>
+                Criar pedido
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: excluir orçamento -->
+<div class="modal-overlay" id="budget-delete-modal" hidden>
+    <div class="product-modal confirm-modal" role="alertdialog" aria-modal="true"
+        aria-labelledby="budget-delete-title" aria-describedby="budget-delete-text">
+        <div class="confirm-body">
+            <div class="confirm-icon"><i data-lucide="trash-2"></i></div>
+            <h2 id="budget-delete-title">Excluir orçamento?</h2>
+            <p id="budget-delete-text">Essa ação não pode ser desfeita. Pedidos já criados a partir dele continuam no quadro.</p>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn-cancel" data-close-modal>Cancelar</button>
+            <button type="button" class="btn-danger" id="confirm-budget-delete">
+                <i data-lucide="trash-2"></i>
+                Excluir
+            </button>
+        </div>
+    </div>
+</div>
+`;
+
+    initBudgetsPage(); // definida no budgets.js
 }

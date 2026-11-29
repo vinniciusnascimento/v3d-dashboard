@@ -12,11 +12,24 @@ import financeRouter, {
     centavos,
     dataValida
 } from './finance.js';
+import budgetsRouter from './budgets.js';
+import {
+    garantirTabelaItens,
+    validarItens,
+    resumoItens,
+    gravarItens,
+    juntarItens,
+    inserirPedido,
+    liberarNumeroPedido
+} from './orders-core.js';
 
 const router = express.Router();
 
 // /finance
 router.use('/finance', financeRouter);
+
+// /budgets (orçamentos pendentes)
+router.use('/budgets', budgetsRouter);
 
 // /produtos
 
@@ -209,76 +222,6 @@ router.delete('/produtos/:id', async (req, res) => {
 
 // /pedidos
 
-// Cada pedido pode conter vários produtos. A tabela é criada automaticamente.
-let orderItemsReady;
-function garantirTabelaItens() {
-    if (!orderItemsReady) {
-        orderItemsReady = db.query(`CREATE TABLE IF NOT EXISTS order_items (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            order_id INT NOT NULL,
-            product_id INT NULL,
-            product_name VARCHAR(120) NOT NULL,
-            quantity INT NOT NULL,
-            unit_price DECIMAL(12,2) NULL,
-            INDEX idx_order_items_order (order_id)
-        )`).catch(err => { orderItemsReady = null; throw err; });
-    }
-    return orderItemsReady;
-}
-
-function validarItens(body) {
-    const source = Array.isArray(body.items) ? body.items : [
-        { name: body.product, quantity: body.quantity || 1,
-          unit_price: body.price == null ? null : Number(body.price) / Number(body.quantity || 1) }
-    ];
-    if (!source.length || source.length > 100) return null;
-    const items = source.map(item => ({
-        product_id: item.product_id == null || item.product_id === '' ? null : Number(item.product_id),
-        name: String(item.name || item.product_name || '').trim(),
-        quantity: Number(item.quantity),
-        unit_price: item.unit_price === '' || item.unit_price == null ? null : Number(item.unit_price)
-    }));
-    if (items.some(item => !item.name || item.name.length > 120 || !Number.isInteger(item.quantity) ||
-            item.quantity < 1 || item.quantity > 100000 ||
-            (item.product_id !== null && (!Number.isInteger(item.product_id) || item.product_id < 1)) ||
-            (item.unit_price !== null && (!Number.isFinite(item.unit_price) || item.unit_price < 0 || item.unit_price > 99999999)))) return null;
-    return items;
-}
-function resumoItens(items) {
-    return {
-        product: items.map(i => i.name).join(', ').slice(0, 120),
-        quantity: items.reduce((sum, i) => sum + i.quantity, 0),
-        price: items.some(i => i.unit_price === null) ? null :
-            Math.round(items.reduce((sum, i) => sum + Math.round(i.unit_price * 100) * i.quantity, 0)) / 100
-    };
-}
-async function gravarItens(conn, id, items) {
-    await conn.query('DELETE FROM order_items WHERE order_id = ?', [id]);
-    for (const item of items) {
-        await conn.query(`INSERT INTO order_items (order_id, product_id, product_name, quantity, unit_price)
-                          VALUES (?, ?, ?, ?, ?)`, [id, item.product_id, item.name, item.quantity, item.unit_price]);
-    }
-}
-async function juntarItens(orders) {
-    if (!orders.length) return orders;
-    const ids = orders.map(o => o.id);
-    const placeholders = ids.map(() => '?').join(',');
-    const [rows] = await db.query(`SELECT * FROM order_items WHERE order_id IN (${placeholders}) ORDER BY id`, ids);
-    const byOrder = new Map();
-    for (const item of rows) {
-        if (!byOrder.has(item.order_id)) byOrder.set(item.order_id, []);
-        byOrder.get(item.order_id).push({ product_id: item.product_id, name: item.product_name,
-            quantity: item.quantity, unit_price: item.unit_price });
-    }
-    for (const order of orders) {
-        order.items = byOrder.get(order.id) || [{ name: order.product,
-            quantity: Number(order.quantity) || 1,
-            unit_price: order.price == null ? null : Number(order.price) / (Number(order.quantity) || 1), product_id: null }];
-    }
-    return orders;
-}
-
-
 router.get("/orders", async (req, res) => {
     try {
         await garantirTabelaFinanceiro();
@@ -410,28 +353,18 @@ router.post("/orders", async (req, res) => {
         if (pagamento === undefined || parcelas === undefined) return res.status(400).json({ erro: 'Pagamento ou parcelas inválidos' });
         await garantirTabelaFinanceiro();
         await garantirTabelaItens();
-        const resumo = resumoItens(items);
         conn = await db.getConnection();
         await conn.beginTransaction();
-        // Serializa o cálculo do número sequencial para evitar duplicidade entre pedidos simultâneos.
-        await conn.query('SELECT GET_LOCK(?, 10) AS acquired', ['v3d_order_number']);
-        const [[{ nextNumber }]] = await conn.query('SELECT COALESCE(MAX(number), 0) + 1 AS nextNumber FROM orders');
-        const [[{ nextPosition }]] = await conn.query("SELECT COALESCE(MAX(position), -1) + 1 AS nextPosition FROM orders WHERE status = 'aguardando'");
-        const [result] = await conn.query(`INSERT INTO orders
-            (number, customer, product, quantity, price, status, deadline, notes, position, payment_method, installments)
-            VALUES (?, ?, ?, ?, ?, 'aguardando', ?, ?, ?, ?, ?)`,
-            [nextNumber, customer.trim(), resumo.product, resumo.quantity, resumo.price,
-             deadline || null, notes || null, nextPosition, pagamento, parcelas]);
-        await gravarItens(conn, result.insertId, items);
+        const criado = await inserirPedido(conn, { customer: customer.trim(), items, deadline, notes, pagamento, parcelas });
         await conn.commit();
-        res.status(201).json({ id: result.insertId, number: nextNumber });
+        res.status(201).json(criado);
     } catch (erro) {
         if (conn) await conn.rollback().catch(() => {});
         console.error(erro);
         res.status(500).json({ erro: 'Erro ao criar pedido' });
     } finally {
         if (conn) {
-            await conn.query('SELECT RELEASE_LOCK(?)', ['v3d_order_number']).catch(() => {});
+            await liberarNumeroPedido(conn);
             conn.release();
         }
     }
