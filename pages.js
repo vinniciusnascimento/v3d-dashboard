@@ -86,7 +86,7 @@ const productsTemplate = `
     <div class="filters">
         <div class="search-box">
             <i data-lucide="search"></i>
-            <input type="search" id="search-products" placeholder="Buscar produtos...">
+            <input type="search" id="search-products" placeholder="Buscar por nome ou código (ex: #012)...">
         </div>
 
         <select id="category-filter">

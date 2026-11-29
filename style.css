@@ -645,6 +645,20 @@ main h1 {
   color: var(--primary);
 }
 
+.product-tags {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.product-code {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
 .product-name {
   font-family: "Outfit", sans-serif;
   font-size: 17px;

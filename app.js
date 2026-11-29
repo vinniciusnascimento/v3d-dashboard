@@ -338,7 +338,10 @@ function renderProducts(produtos) {
                     </div>
 
                     <div class="product-body">
-                        <span class="product-category">${escapeHtml(produto.category)}</span>
+                        <div class="product-tags">
+                            <span class="product-category">${escapeHtml(produto.category)}</span>
+                            <span class="product-code" title="Código do produto">${formatProductCode(produto.id)}</span>
+                        </div>
                         <h3 class="product-name">${escapeHtml(produto.name)}</h3>
                         <p class="product-description">${escapeHtml(produto.desc || "Sem descrição.")}</p>
 
@@ -382,13 +385,25 @@ function updateStats(produtos) {
         produtos.filter((p) => !p.image).length;
 }
 
+// Código exibido do produto: o próprio ID, com zeros à esquerda (ex: #007).
+function formatProductCode(id) {
+    return `#${String(id).padStart(3, "0")}`;
+}
+
+// "#7", "07" ou "7" casam com o produto de ID 7 (código exato, não parcial).
+function matchesProductCode(produto, search) {
+    const digits = search.replace(/^#/, "");
+    return /^\d+$/.test(digits) && Number(digits) === Number(produto.id);
+}
+
 function applyFilters() {
     if (productsList.hasAttribute("aria-busy") || !allProducts) return;
     const search = document.getElementById("search-products").value.toLowerCase().trim();
     const category = document.getElementById("category-filter").value;
 
     const filtered = allProducts.filter((p) => {
-        const matchSearch = (p.name || "").toLowerCase().includes(search);
+        const matchSearch = (p.name || "").toLowerCase().includes(search)
+            || matchesProductCode(p, search);
         const matchCategory = !category || p.category === category;
         return matchSearch && matchCategory;
     });
