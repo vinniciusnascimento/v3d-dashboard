@@ -3,33 +3,43 @@
    Fluxo: pendente (a fazer) -> enviado (aguardando o cliente)
           -> aprovado (vira pedido) | recusado
    Depende de: app.js (escapeHtml, formatPrice), auth.js (apiFetch),
-               orders.js (initItemsEditor, bindInstallments, parseDeadline,
-               paymentDescription, exportOrderQuotePDF, loadProductSuggestions)
+               pages.js (showSkeleton, skeletonLine),
+               orders.js (bindInstallments, parseDeadline, paymentDescription,
+               formatOrderNumber, exportOrderQuotePDF)
    ============================================================ */
 
 const BUDGETS_API_URL = "/api/budgets";
 
 const BUDGET_STATUSES = {
-    pendente: { label: "A fazer", icon: "file-pen-line" },
-    enviado: { label: "Enviado", icon: "send" },
-    aprovado: { label: "Aprovado", icon: "badge-check" },
-    recusado: { label: "Recusado", icon: "circle-x" },
+    pendente: { label: "A fazer" },
+    enviado: { label: "Enviado" },
+    aprovado: { label: "Aprovado" },
+    recusado: { label: "Recusado" },
 };
 
 // Validade padrão impressa no PDF do orçamento
 const BUDGET_VALIDITY_DAYS = 15;
+
+// Imagens de referência (os mesmos limites do backend)
+const BUDGET_MAX_IMAGES = 8;
+const BUDGET_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+const BUDGET_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const BUDGET_THUMBS_ON_CARD = 4;
 
 let allBudgets = [];
 let budgetsRequestId = 0;
 let budgetFilter = "pendente";
 let budgetSearch = "";
 let budgetsEscHandler = null;
-let budgetEditor = null;
 
 /* ---------- Utilitários ---------- */
 
 function formatBudgetNumber(number) {
     return `ORC-${String(number).padStart(3, "0")}`;
+}
+
+function budgetImageUrl(budgetId, imageId) {
+    return `${BUDGETS_API_URL}/${budgetId}/images/${imageId}`;
 }
 
 function startOfToday() {
@@ -56,7 +66,8 @@ function budgetDueInfo(budget) {
     if (budget.status !== "pendente") {
         if (budget.status === "enviado" && budget.sent_at) {
             const sent = new Date(budget.sent_at);
-            const ago = Math.max(0, Math.round((startOfToday() - new Date(sent.getFullYear(), sent.getMonth(), sent.getDate())) / 86400000));
+            const sentDay = new Date(sent.getFullYear(), sent.getMonth(), sent.getDate());
+            const ago = Math.max(0, Math.round((startOfToday() - sentDay) / 86400000));
             return { state: "sent", icon: "send", text: ago === 0 ? "Enviado hoje" : `Enviado há ${ago} dia${ago > 1 ? "s" : ""}` };
         }
         return null;
@@ -69,27 +80,22 @@ function budgetDueInfo(budget) {
     return { state: days <= 3 ? "soon" : "ok", icon: "calendar", text: `Enviar em ${days} dias` };
 }
 
-// Total calculado dos itens (null quando algum preço ainda não foi definido)
-function budgetTotal(budget) {
-    const items = budget.items || [];
-    if (!items.length || items.some((item) => item.unit_price == null)) {
-        return budget.price == null ? null : Number(budget.price);
-    }
-    return items.reduce((sum, item) => sum + Math.round(Number(item.unit_price) * 100) * Number(item.quantity), 0) / 100;
+function budgetPrice(budget) {
+    return budget.price == null || budget.price === "" ? null : Number(budget.price);
 }
 
 // Link de WhatsApp quando o contato parece um telefone brasileiro
 function whatsappLink(contact) {
     const digits = String(contact || "").replace(/\D/g, "");
     if (digits.length < 10 || digits.length > 13) return null;
-    const full = digits.length <= 11 ? `55${digits}` : digits;
-    return `https://wa.me/${full}`;
+    return `https://wa.me/${digits.length <= 11 ? `55${digits}` : digits}`;
 }
 
 async function budgetRequest(url, options = {}) {
+    const isJson = typeof options.body === "string";
     const response = await apiFetch(url, {
         ...options,
-        headers: options.body ? { "Content-Type": "application/json" } : undefined,
+        headers: isJson ? { "Content-Type": "application/json" } : undefined,
     });
     const data = await response.json().catch(() => null);
     if (!response.ok) throw new Error(data?.erro || `HTTP ${response.status}`);
@@ -133,11 +139,27 @@ function budgetActionsHtml(budget) {
     }
 }
 
+function budgetThumbsHtml(budget) {
+    const images = budget.images || [];
+    if (!images.length) return "";
+
+    const shown = images.slice(0, BUDGET_THUMBS_ON_CARD);
+    const extra = images.length - shown.length;
+
+    return `<div class="budget-card-thumbs">${shown.map((imageId, index) => {
+        const isLast = index === shown.length - 1 && extra > 0;
+        return `<button type="button" class="budget-thumb budget-action" data-action="view-image" data-id="${budget.id}" data-index="${index}"
+                    aria-label="Ver imagem de referência ${index + 1} de ${images.length}">
+                    <img src="${budgetImageUrl(budget.id, imageId)}" alt="" loading="lazy">
+                    ${isLast ? `<span class="budget-thumb-more">+${extra}</span>` : ""}
+                </button>`;
+    }).join("")}</div>`;
+}
+
 function createBudgetCard(budget, isNew = false) {
     const status = BUDGET_STATUSES[budget.status] || BUDGET_STATUSES.pendente;
     const due = budgetDueInfo(budget);
-    const items = budget.items || [];
-    const total = budgetTotal(budget);
+    const price = budgetPrice(budget);
     const wa = whatsappLink(budget.contact);
     const locked = Boolean(budget.order_id);
     const payment = paymentDescription(budget.payment_method, budget.installments);
@@ -171,20 +193,13 @@ function createBudgetCard(budget, isNew = false) {
 
             ${budget.request ? `<p class="budget-request">${escapeHtml(budget.request)}</p>` : ""}
 
-            ${items.length
-            ? `<ul class="budget-items">${items.map((item) => `
-                    <li>
-                        <span>${Number(item.quantity)}× ${escapeHtml(item.name)}</span>
-                        <span>${item.unit_price == null ? "A definir" : formatPrice(Math.round(Number(item.unit_price) * 100) * Number(item.quantity) / 100)}</span>
-                    </li>`).join("")}
-               </ul>`
-            : `<p class="budget-missing"><i data-lucide="list-plus"></i>Nenhum produto adicionado ainda</p>`}
+            ${budgetThumbsHtml(budget)}
 
             ${payment ? `<p class="budget-payment"><i data-lucide="credit-card"></i>${escapeHtml(payment)}</p>` : ""}
 
             <div class="order-meta">
                 ${due ? `<span class="budget-due" data-state="${due.state}"><i data-lucide="${due.icon}"></i>${due.text}</span>` : "<span></span>"}
-                <span class="order-price">${total == null ? "A definir" : formatPrice(total)}</span>
+                <span class="order-price">${price == null ? "A definir" : formatPrice(price)}</span>
             </div>
 
             <div class="budget-card-actions">${budgetActionsHtml(budget)}</div>
@@ -197,15 +212,13 @@ function createBudgetCard(budget, isNew = false) {
 function sortBudgets(list) {
     // A fazer: o prazo mais apertado primeiro (sem prazo vai pro fim).
     // Demais: os mais recentes primeiro.
+    const order = ["pendente", "enviado", "aprovado", "recusado"];
     return [...list].sort((a, b) => {
-        if (a.status === "pendente" && b.status === "pendente") {
+        if (a.status !== b.status) return order.indexOf(a.status) - order.indexOf(b.status);
+        if (a.status === "pendente") {
             const da = budgetDaysLeft(a), db = budgetDaysLeft(b);
             if (da !== db) return (da ?? Infinity) - (db ?? Infinity);
             return a.number - b.number;
-        }
-        if (a.status !== b.status) {
-            const order = ["pendente", "enviado", "aprovado", "recusado"];
-            return order.indexOf(a.status) - order.indexOf(b.status);
         }
         return new Date(b.updated_at || 0) - new Date(a.updated_at || 0);
     });
@@ -213,10 +226,9 @@ function sortBudgets(list) {
 
 function matchesBudgetSearch(budget, term) {
     if (!term) return true;
-    const code = formatBudgetNumber(budget.number).toLowerCase();
     const haystack = [
-        budget.customer, budget.contact, budget.request, budget.notes, code,
-        String(budget.number), ...(budget.items || []).map((item) => item.name),
+        budget.customer, budget.contact, budget.request, budget.notes,
+        formatBudgetNumber(budget.number), String(budget.number),
     ].join(" ").toLowerCase();
     return haystack.includes(term);
 }
@@ -224,7 +236,7 @@ function matchesBudgetSearch(budget, term) {
 function updateBudgetStats() {
     const byStatus = (status) => allBudgets.filter((b) => b.status === status);
     const negotiating = allBudgets.filter((b) => b.status === "pendente" || b.status === "enviado");
-    const value = negotiating.reduce((sum, b) => sum + (budgetTotal(b) || 0), 0);
+    const value = negotiating.reduce((sum, b) => sum + (budgetPrice(b) || 0), 0);
     const late = allBudgets.filter(isBudgetLate).length;
 
     const set = (id, text) => {
@@ -300,15 +312,20 @@ async function loadBudgets(showLoading = false) {
 /* ---------- PDF ---------- */
 
 async function exportBudgetPDF(budget) {
-    if (!(budget.items || []).length) {
-        alert("Adicione pelo menos um produto ao orçamento antes de gerar o PDF.");
-        return false;
-    }
-
+    const request = String(budget.request || "").trim();
+    const firstLine = request.split(/\r?\n/).map((line) => line.trim()).find(Boolean);
     const status = BUDGET_STATUSES[budget.status]?.label || "A fazer";
+
+    // Sem lista de produtos: uma linha com o pedido do cliente e o valor combinado.
+    // A descrição completa vai em "Observações".
     return exportOrderQuotePDF(
-        // created_at vazio = data de emissão é hoje (o dia em que o PDF é gerado)
-        { ...budget, created_at: null, status: null },
+        {
+            ...budget,
+            created_at: null, // data de emissão = hoje
+            status: null,
+            items: [{ name: firstLine || `Orçamento ${formatBudgetNumber(budget.number)}`, quantity: 1, unit_price: budgetPrice(budget) }],
+            notes: [request, budget.notes].filter(Boolean).join(" — "),
+        },
         {
             numberLabel: `Orçamento ${formatBudgetNumber(budget.number)}`,
             statusTitle: "Status do orçamento",
@@ -317,6 +334,182 @@ async function exportBudgetPDF(budget) {
             filePrefix: "orcamento-v3d",
         }
     );
+}
+
+/* ---------- Imagens de referência (formulário) ---------- */
+
+// Guarda as imagens já salvas que ficam, as que serão removidas e os arquivos novos.
+function createBudgetImagesField({ input, area, thumbs }) {
+    let budgetId = null;
+    let kept = [];      // ids de imagens já salvas
+    let removed = [];   // ids para apagar ao salvar
+    let added = [];     // { file, url } ainda não enviados
+
+    const total = () => kept.length + added.length;
+
+    function render() {
+        thumbs.innerHTML = [
+            ...kept.map((imageId) => `
+                <div class="budget-thumb-edit">
+                    <img src="${budgetImageUrl(budgetId, imageId)}" alt="Imagem de referência">
+                    <button type="button" data-remove-saved="${imageId}" aria-label="Remover imagem" title="Remover"><i data-lucide="x"></i></button>
+                </div>`),
+            ...added.map((entry, index) => `
+                <div class="budget-thumb-edit is-new">
+                    <img src="${entry.url}" alt="${escapeHtml(entry.file.name)}">
+                    <button type="button" data-remove-new="${index}" aria-label="Remover ${escapeHtml(entry.file.name)}" title="Remover"><i data-lucide="x"></i></button>
+                </div>`),
+        ].join("");
+        area.hidden = total() >= BUDGET_MAX_IMAGES;
+        lucide.createIcons();
+    }
+
+    function addFiles(files) {
+        const problems = [];
+        for (const file of files) {
+            if (total() >= BUDGET_MAX_IMAGES) {
+                problems.push(`Limite de ${BUDGET_MAX_IMAGES} imagens por orçamento.`);
+                break;
+            }
+            if (!BUDGET_IMAGE_TYPES.includes(file.type)) {
+                problems.push(`${file.name}: use PNG, JPG ou WebP.`);
+                continue;
+            }
+            if (file.size > BUDGET_IMAGE_MAX_BYTES) {
+                problems.push(`${file.name}: a imagem deve ter no máximo 2 MB.`);
+                continue;
+            }
+            added.push({ file, url: URL.createObjectURL(file) });
+        }
+        render();
+        if (problems.length) alert(problems.join("\n"));
+    }
+
+    input.addEventListener("change", () => {
+        addFiles([...input.files]);
+        input.value = "";
+    });
+
+    ["dragenter", "dragover"].forEach((type) => area.addEventListener(type, (event) => {
+        event.preventDefault();
+        area.classList.add("dragging");
+    }));
+    ["dragleave", "drop"].forEach((type) => area.addEventListener(type, (event) => {
+        event.preventDefault();
+        area.classList.remove("dragging");
+    }));
+    area.addEventListener("drop", (event) => addFiles([...(event.dataTransfer?.files || [])]));
+
+    thumbs.addEventListener("click", (event) => {
+        const saved = event.target.closest("[data-remove-saved]");
+        const fresh = event.target.closest("[data-remove-new]");
+        if (saved) {
+            const imageId = Number(saved.dataset.removeSaved);
+            kept = kept.filter((id) => id !== imageId);
+            removed.push(imageId);
+        } else if (fresh) {
+            const [entry] = added.splice(Number(fresh.dataset.removeNew), 1);
+            if (entry) URL.revokeObjectURL(entry.url);
+        } else {
+            return;
+        }
+        render();
+    });
+
+    return {
+        reset(budget = null) {
+            added.forEach((entry) => URL.revokeObjectURL(entry.url));
+            budgetId = budget?.id ?? null;
+            kept = [...(budget?.images || [])];
+            removed = [];
+            added = [];
+            render();
+        },
+
+        // Aplica as mudanças depois que o orçamento já está salvo (precisa do id).
+        // Envia uma imagem por vez e devolve a lista final de ids + falhas.
+        async save(id) {
+            const failures = [];
+
+            for (const imageId of removed) {
+                try {
+                    await budgetRequest(`${BUDGETS_API_URL}/${id}/images/${imageId}`, { method: "DELETE" });
+                } catch (erro) {
+                    console.error("Erro ao remover imagem:", erro);
+                    kept.push(imageId);
+                    failures.push("Uma imagem não pôde ser removida.");
+                }
+            }
+
+            for (const entry of added) {
+                const form = new FormData();
+                form.append("image", entry.file);
+                try {
+                    const result = await budgetRequest(`${BUDGETS_API_URL}/${id}/images`, { method: "POST", body: form });
+                    kept.push(result.id);
+                } catch (erro) {
+                    console.error("Erro ao enviar imagem:", erro);
+                    failures.push(`${entry.file.name}: ${erro.message}`);
+                }
+            }
+
+            return { images: [...kept].sort((a, b) => a - b), failures };
+        },
+    };
+}
+
+/* ---------- Visualizador de imagens ---------- */
+
+function createBudgetLightbox() {
+    const overlay = document.createElement("div");
+    overlay.className = "modal-overlay budget-lightbox";
+    overlay.hidden = true;
+    overlay.innerHTML = `
+        <div class="budget-lightbox-frame" role="dialog" aria-modal="true" aria-label="Imagem de referência">
+            <button type="button" class="budget-lightbox-close" aria-label="Fechar"><i data-lucide="x"></i></button>
+            <button type="button" class="budget-lightbox-nav" data-step="-1" aria-label="Imagem anterior"><i data-lucide="chevron-left"></i></button>
+            <img alt="Imagem de referência">
+            <button type="button" class="budget-lightbox-nav" data-step="1" aria-label="Próxima imagem"><i data-lucide="chevron-right"></i></button>
+            <span class="budget-lightbox-count"></span>
+        </div>`;
+    content.appendChild(overlay);
+
+    const img = overlay.querySelector("img");
+    const count = overlay.querySelector(".budget-lightbox-count");
+    let current = { budget: null, index: 0 };
+
+    function show() {
+        const images = current.budget.images || [];
+        img.src = budgetImageUrl(current.budget.id, images[current.index]);
+        count.textContent = `${current.index + 1} / ${images.length}`;
+        overlay.querySelectorAll(".budget-lightbox-nav").forEach((btn) => { btn.hidden = images.length < 2; });
+    }
+
+    function step(delta) {
+        const length = current.budget?.images?.length || 0;
+        if (length < 2) return;
+        current.index = (current.index + delta + length) % length;
+        show();
+    }
+
+    overlay.addEventListener("click", (event) => {
+        if (event.target === overlay || event.target.closest(".budget-lightbox-close")) overlay.hidden = true;
+        const nav = event.target.closest(".budget-lightbox-nav");
+        if (nav) step(Number(nav.dataset.step));
+    });
+
+    lucide.createIcons();
+
+    return {
+        element: overlay,
+        open(budget, index = 0) {
+            if (!budget.images?.length) return;
+            current = { budget, index };
+            show();
+            overlay.hidden = false;
+        },
+        step,
+    };
 }
 
 /* ---------- Modais ---------- */
@@ -335,44 +528,55 @@ function initBudgetModals() {
     const payment = field("budget-payment");
     const installments = field("budget-installments");
     const syncInstallments = bindInstallments(payment, installments);
-    const modals = [modal, convertModal, deleteModal];
+    const imagesField = createBudgetImagesField({
+        input: field("budget-images-input"),
+        area: field("budget-upload-area"),
+        thumbs: field("budget-thumbs"),
+    });
+    const lightbox = createBudgetLightbox();
+    const modals = [modal, convertModal, deleteModal, lightbox.element];
     let editingId = null;
 
-    budgetEditor = initItemsEditor("budget-");
-
     const closeModal = (m) => { m.hidden = true; };
-    modals.forEach((m) => {
+    [modal, convertModal, deleteModal].forEach((m) => {
         m.querySelectorAll("[data-close-modal]").forEach((btn) => btn.addEventListener("click", () => closeModal(m)));
         m.addEventListener("click", (event) => { if (event.target === m) closeModal(m); });
     });
 
     if (budgetsEscHandler) document.removeEventListener("keydown", budgetsEscHandler);
     budgetsEscHandler = (event) => {
-        if (event.key === "Escape") modals.forEach(closeModal);
+        if (!lightbox.element.hidden && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+            lightbox.step(event.key === "ArrowLeft" ? -1 : 1);
+            return;
+        }
+        if (event.key !== "Escape") return;
+        // Com o visualizador aberto por cima, o Esc fecha só ele.
+        if (!lightbox.element.hidden) closeModal(lightbox.element);
+        else modals.forEach(closeModal);
     };
     document.addEventListener("keydown", budgetsEscHandler);
 
     function openForm(budget = null) {
         editingId = budget?.id ?? null;
         form.reset();
-        budgetEditor.reset();
+        imagesField.reset(budget);
 
         field("budget-modal-title").textContent = budget
             ? `Editar ${formatBudgetNumber(budget.number)}`
             : "Novo orçamento";
         field("budget-modal-subtitle").textContent = budget
-            ? "Atualize os dados e os valores do orçamento."
-            : "Registre o pedido do cliente; os valores podem ser definidos depois.";
+            ? "Atualize os dados e o valor do orçamento."
+            : "Registre o pedido do cliente; o valor pode ser definido depois.";
 
         if (budget) {
             field("budget-customer").value = budget.customer || "";
             field("budget-contact").value = budget.contact || "";
             field("budget-request").value = budget.request || "";
+            field("budget-price").value = budgetPrice(budget) == null ? "" : budgetPrice(budget).toFixed(2);
             field("budget-due").value = budget.due_date || "";
             field("budget-notes").value = budget.notes || "";
             payment.value = budget.payment_method || "";
             installments.value = budget.installments || 1;
-            budgetEditor.set(budget.items || []);
         }
         syncInstallments();
         modal.hidden = false;
@@ -384,20 +588,25 @@ function initBudgetModals() {
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
         const submit = field("budget-submit");
+        const priceValue = field("budget-price").value;
 
         const body = {
             customer: field("budget-customer").value.trim(),
             contact: field("budget-contact").value.trim(),
             request: field("budget-request").value.trim(),
-            items: budgetEditor.get(),
+            price: priceValue === "" ? null : Number(priceValue).toFixed(2),
             due_date: field("budget-due").value || null,
             notes: field("budget-notes").value.trim(),
             payment_method: payment.value || null,
             installments: payment.value === "credito" ? Number(installments.value) || null : null,
         };
 
-        if (!body.request && !body.items.length) {
-            alert("Descreva o que o cliente pediu ou adicione pelo menos um produto.");
+        if (!body.request) {
+            alert("Descreva o que o cliente pediu.");
+            return;
+        }
+        if (body.price !== null && !(Number(body.price) >= 0)) {
+            alert("Informe um valor válido.");
             return;
         }
 
@@ -407,11 +616,20 @@ function initBudgetModals() {
                 method: editingId ? "PUT" : "POST",
                 body: JSON.stringify(body),
             });
+
+            const { images, failures } = await imagesField.save(saved.id);
+            saved.images = images;
+
             replaceBudget(saved);
             closeModal(modal);
             if (!editingId) budgetFilter = "pendente";
             syncBudgetTabs();
             renderBudgets(editingId ? null : saved.id);
+            imagesField.reset();
+
+            if (failures.length) {
+                alert(`O orçamento foi salvo, mas houve problema com algumas imagens:\n${failures.join("\n")}`);
+            }
         } catch (erro) {
             console.error("Erro ao salvar orçamento:", erro);
             alert(erro.message || "Não foi possível salvar o orçamento.");
@@ -445,16 +663,18 @@ function initBudgetModals() {
                 openForm(budget);
                 break;
 
+            case "view-image":
+                lightbox.open(budget, Number(button.dataset.index) || 0);
+                break;
+
             case "pdf":
                 button.disabled = true;
                 try { await exportBudgetPDF(budget); } finally { button.disabled = false; }
                 break;
 
             case "send":
-                if (!budget.items?.length || budgetTotal(budget) == null) {
-                    const ok = confirm("Este orçamento ainda tem produtos ou preços a definir. Marcar como enviado mesmo assim?");
-                    if (!ok) return;
-                }
+                if (budgetPrice(budget) == null &&
+                    !confirm("Este orçamento ainda está sem valor. Marcar como enviado mesmo assim?")) return;
                 button.disabled = true;
                 await changeStatus(budget, "enviado");
                 break;
@@ -469,10 +689,6 @@ function initBudgetModals() {
                 break;
 
             case "approve":
-                if (!budget.items?.length) {
-                    alert("Adicione os produtos ao orçamento antes de aprovar — eles vão para o pedido.");
-                    return;
-                }
                 convertModal.dataset.budgetId = budget.id;
                 field("budget-convert-text").textContent =
                     `${formatBudgetNumber(budget.number)} de ${budget.customer} vira um pedido na coluna Aguardando.`;
@@ -571,5 +787,4 @@ function initBudgetsPage() {
 
     lucide.createIcons();
     loadBudgets(true);
-    loadProductSuggestions();
 }

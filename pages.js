@@ -1019,7 +1019,7 @@ function budgetsPage() {
         <div class="modal-header">
             <div>
                 <h2 id="budget-modal-title">Novo orçamento</h2>
-                <p id="budget-modal-subtitle">Registre o pedido do cliente; os valores podem ser definidos depois.</p>
+                <p id="budget-modal-subtitle">Registre o pedido do cliente; o valor pode ser definido depois.</p>
             </div>
             <button type="button" class="icon-button" data-close-modal aria-label="Fechar">
                 <i data-lucide="x"></i>
@@ -1042,29 +1042,26 @@ function budgetsPage() {
                 </div>
 
                 <div class="form-group">
-                    <label for="budget-request">O que o cliente pediu</label>
-                    <textarea id="budget-request" rows="3" maxlength="2000"
+                    <label for="budget-request">O que o cliente pediu *</label>
+                    <textarea id="budget-request" rows="4" maxlength="2000" required
                         placeholder="Ex: 20 chaveiros com logo da empresa, cores azul e branco, entrega em dezembro"></textarea>
                 </div>
 
                 <div class="form-group">
-                    <label for="budget-order-product">Produtos do orçamento</label>
-                    <div class="product-picker" id="budget-product-picker">
-                        <input type="text" id="budget-order-product" placeholder="Buscar produto no catálogo ou digitar" maxlength="120" autocomplete="off">
-                        <div class="picker-panel" id="budget-picker-panel" hidden><div class="picker-grid" id="budget-picker-grid"></div></div>
-                    </div>
-                    <div class="order-add-line">
-                        <input type="number" id="budget-order-quantity" min="1" step="1" value="1" aria-label="Quantidade a adicionar">
-                        <input type="number" id="budget-order-unit-price" min="0" step="0.01" placeholder="Preço un. (R$)" aria-label="Preço unitário a adicionar">
-                        <button type="button" class="btn-cancel" id="budget-order-add-product"><i data-lucide="plus"></i> Adicionar</button>
-                    </div>
-                    <div id="budget-order-items" class="order-items"></div>
+                    <label for="budget-images-input">Imagens de referência</label>
+                    <label class="upload-area budget-upload" id="budget-upload-area" for="budget-images-input">
+                        <i data-lucide="image-plus"></i>
+                        <strong>Adicionar imagens</strong>
+                        <span>Arraste ou clique para selecionar · PNG, JPG ou WebP até 2 MB · máx. 8</span>
+                        <input type="file" id="budget-images-input" accept="image/png,image/jpeg,image/webp" multiple hidden>
+                    </label>
+                    <div class="budget-thumbs" id="budget-thumbs"></div>
                 </div>
 
                 <div class="form-grid">
                     <div class="form-group">
-                        <label for="budget-order-price">Valor total (R$)</label>
-                        <input type="number" id="budget-order-price" readonly placeholder="A definir">
+                        <label for="budget-price">Valor do orçamento (R$)</label>
+                        <input type="number" id="budget-price" min="0" step="0.01" placeholder="A definir">
                     </div>
 
                     <div class="form-group">

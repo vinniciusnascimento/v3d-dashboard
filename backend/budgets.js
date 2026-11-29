@@ -1,4 +1,5 @@
 import express from 'express';
+import multer from 'multer';
 import db from './db.js';
 import {
     garantirTabelaFinanceiro,
@@ -8,8 +9,6 @@ import {
 } from './finance.js';
 import {
     garantirTabelaItens,
-    validarItens,
-    resumoItens,
     inserirPedido,
     liberarNumeroPedido
 } from './orders-core.js';
@@ -25,6 +24,10 @@ const router = express.Router();
 export const STATUS_ORCAMENTO = ['pendente', 'enviado', 'aprovado', 'recusado'];
 // "aprovado" só é alcançado pela conversão em pedido (POST /:id/convert).
 const STATUS_MANUAIS = ['pendente', 'enviado', 'recusado'];
+
+// Imagens de referência que o cliente mandou (gravadas no MySQL, como as dos produtos).
+const MAX_IMAGENS = 8;
+const TIPOS_IMAGEM = ['image/png', 'image/jpeg', 'image/webp'];
 
 /* ---------- Tabelas (criadas sozinhas, como no resto do projeto) ---------- */
 
@@ -52,14 +55,13 @@ export function garantirTabelasOrcamento() {
                 KEY idx_budget_status (status)
             ) DEFAULT CHARSET = utf8mb4`);
 
-            await db.query(`CREATE TABLE IF NOT EXISTS budget_items (
+            await db.query(`CREATE TABLE IF NOT EXISTS budget_images (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 budget_id INT NOT NULL,
-                product_id INT NULL,
-                product_name VARCHAR(120) NOT NULL,
-                quantity INT NOT NULL,
-                unit_price DECIMAL(12, 2) NULL,
-                INDEX idx_budget_items_budget (budget_id)
+                mime VARCHAR(40) NOT NULL,
+                data MEDIUMBLOB NOT NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_budget_images_budget (budget_id)
             ) DEFAULT CHARSET = utf8mb4`);
         })().catch((erro) => {
             tabelasProntas = null; // tenta de novo na próxima requisição
@@ -89,11 +91,16 @@ function validarOrcamento(body = {}) {
         return { erro: 'Algum campo de texto passou do tamanho permitido' };
     }
 
-    // Itens são opcionais enquanto o orçamento está sendo montado.
-    const lista = Array.isArray(body.items) ? body.items : [];
-    const items = lista.length ? validarItens({ items: lista }) : [];
-    if (!items) return { erro: 'Confira os produtos: nome, quantidade e preço precisam ser válidos' };
-    if (!items.length && !request) return { erro: 'Descreva o que o cliente pediu ou adicione um produto' };
+    if (!request) return { erro: 'Descreva o que o cliente pediu' };
+
+    // Valor é opcional enquanto o orçamento está sendo montado.
+    let price = null;
+    if (body.price !== undefined && body.price !== null && body.price !== '') {
+        const formatoValido = ['number', 'string'].includes(typeof body.price)
+            && /^\d{1,8}(?:\.\d{1,2})?$/.test(String(body.price));
+        if (!formatoValido) return { erro: 'Informe um valor válido, com até duas casas decimais' };
+        price = Number(body.price);
+    }
 
     const dueDate = body.due_date ? String(body.due_date).slice(0, 10) : null;
     if (dueDate && !dataValida(dueDate)) return { erro: 'Prazo para envio inválido' };
@@ -104,21 +111,32 @@ function validarOrcamento(body = {}) {
 
     return {
         dados: {
-            customer, contact, request, notes, items, dueDate, pagamento, parcelas,
-            price: items.length ? resumoItens(items).price : null
+            customer, contact, request, notes, dueDate, pagamento, parcelas, price
         }
     };
 }
 
 /* ---------- Persistência ---------- */
 
-async function gravarItensOrcamento(conn, id, items) {
-    await conn.query('DELETE FROM budget_items WHERE budget_id = ?', [id]);
-    for (const item of items) {
-        await conn.query(`INSERT INTO budget_items (budget_id, product_id, product_name, quantity, unit_price)
-                          VALUES (?, ?, ?, ?, ?)`, [id, item.product_id, item.name, item.quantity, item.unit_price]);
+const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 2 * 1024 * 1024, files: 1 },   // 2 MB, igual aos produtos
+    fileFilter: (req, file, cb) => {
+        if (!TIPOS_IMAGEM.includes(file.mimetype)) return cb(new Error('TIPO_INVALIDO'));
+        cb(null, true);
     }
-}
+});
+
+// Uma imagem por requisição: a Vercel limita o corpo da requisição a ~4,5 MB.
+const receberImagem = (req, res, next) => {
+    upload.single('image')(req, res, (erro) => {
+        if (!erro) return next();
+        if (erro.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ erro: 'Cada imagem deve ter no máximo 2 MB' });
+        if (erro.message === 'TIPO_INVALIDO') return res.status(400).json({ erro: 'Use imagens PNG, JPG ou WebP' });
+        console.error(erro);
+        res.status(400).json({ erro: 'Erro ao receber a imagem' });
+    });
+};
 
 const SELECT_ORCAMENTOS = `
     SELECT b.id, b.number, b.customer, b.contact, b.request, b.status,
@@ -135,17 +153,14 @@ async function listarOrcamentos(conn, where = '', params = []) {
 
     const ids = budgets.map((b) => b.id);
     const [rows] = await conn.query(
-        `SELECT * FROM budget_items WHERE budget_id IN (${ids.map(() => '?').join(',')}) ORDER BY id`, ids
+        `SELECT id, budget_id FROM budget_images WHERE budget_id IN (${ids.map(() => '?').join(',')}) ORDER BY id`, ids
     );
     const porOrcamento = new Map();
-    for (const item of rows) {
-        if (!porOrcamento.has(item.budget_id)) porOrcamento.set(item.budget_id, []);
-        porOrcamento.get(item.budget_id).push({
-            product_id: item.product_id, name: item.product_name,
-            quantity: item.quantity, unit_price: item.unit_price
-        });
+    for (const img of rows) {
+        if (!porOrcamento.has(img.budget_id)) porOrcamento.set(img.budget_id, []);
+        porOrcamento.get(img.budget_id).push(img.id);
     }
-    for (const budget of budgets) budget.items = porOrcamento.get(budget.id) || [];
+    for (const budget of budgets) budget.images = porOrcamento.get(budget.id) || [];
     return budgets;
 }
 
@@ -189,7 +204,6 @@ router.post('/', async (req, res) => {
             VALUES (?, ?, ?, ?, 'pendente', ?, ?, ?, ?, ?)`,
             [nextNumber, dados.customer, dados.contact, dados.request, dados.dueDate,
              dados.price, dados.pagamento, dados.parcelas, dados.notes]);
-        await gravarItensOrcamento(conn, result.insertId, dados.items);
         await conn.commit();
         res.status(201).json(await buscarOrcamento(db, result.insertId));
     } catch (e) {
@@ -229,7 +243,6 @@ router.put('/:id', async (req, res) => {
              WHERE id = ?`,
             [dados.customer, dados.contact, dados.request, dados.dueDate, dados.price,
              dados.pagamento, dados.parcelas, dados.notes, atual.id]);
-        await gravarItensOrcamento(conn, atual.id, dados.items);
         await conn.commit();
         res.json(await buscarOrcamento(db, atual.id));
     } catch (e) {
@@ -289,19 +302,24 @@ router.post('/:id/convert', async (req, res) => {
             return res.status(409).json({ erro: 'Este orçamento já virou pedido' });
         }
 
-        const [linhas] = await conn.query('SELECT * FROM budget_items WHERE budget_id = ? ORDER BY id', [atual.id]);
-        const items = linhas.length ? validarItens({ items: linhas }) : null;
-        if (!items) {
-            await conn.rollback();
-            return res.status(400).json({ erro: 'Adicione ao menos um produto ao orçamento antes de aprovar' });
-        }
+        // O orçamento não tem lista de produtos: o pedido nasce com um item único
+        // (a primeira linha do que o cliente pediu) e o valor combinado.
+        const codigo = `ORC-${String(atual.number).padStart(3, '0')}`;
+        const primeiraLinha = String(atual.request || '').split(/\r?\n/).map((l) => l.trim()).find(Boolean);
+        const items = [{
+            product_id: null,
+            name: (primeiraLinha || `Orçamento ${codigo}`).slice(0, 120),
+            quantity: 1,
+            unit_price: atual.price == null ? null : Number(atual.price)
+        }];
+        const notas = [atual.request, atual.notes].filter(Boolean).join(' | ');
 
         travouNumero = true;
         const pedido = await inserirPedido(conn, {
             customer: atual.customer,
             items,
             deadline,
-            notes: atual.notes || `Gerado a partir do orçamento ORC-${String(atual.number).padStart(3, '0')}`,
+            notes: `${codigo}: ${notas}`.slice(0, 500),
             pagamento: atual.payment_method,
             parcelas: atual.installments
         });
@@ -333,7 +351,7 @@ router.delete('/:id', async (req, res) => {
             await conn.rollback();
             return res.status(404).json({ erro: 'Orçamento não encontrado' });
         }
-        await conn.query('DELETE FROM budget_items WHERE budget_id = ?', [req.params.id]);
+        await conn.query('DELETE FROM budget_images WHERE budget_id = ?', [req.params.id]);
         await conn.commit();
         res.json({ message: 'Orçamento excluído' });
     } catch (e) {
@@ -342,6 +360,74 @@ router.delete('/:id', async (req, res) => {
         res.status(500).json({ erro: 'Erro ao excluir orçamento' });
     } finally {
         if (conn) conn.release();
+    }
+});
+
+/* ---------- Imagens de referência ---------- */
+
+router.get('/:id/images/:imageId', async (req, res) => {
+    try {
+        await prepararTabelas();
+        const [[img]] = await db.query(
+            'SELECT mime, data FROM budget_images WHERE id = ? AND budget_id = ?',
+            [req.params.imageId, req.params.id]
+        );
+        if (!img) return res.status(404).end();
+        // O id da imagem nunca é reaproveitado, então o navegador pode guardar em cache.
+        res.set('Cache-Control', 'private, max-age=86400');
+        res.set('Content-Type', img.mime);
+        res.send(img.data);
+    } catch (e) {
+        console.error(e);
+        res.status(500).end();
+    }
+});
+
+router.post('/:id/images', receberImagem, async (req, res) => {
+    if (!req.file) return res.status(400).json({ erro: 'Selecione uma imagem' });
+
+    let conn;
+    try {
+        await prepararTabelas();
+        conn = await db.getConnection();
+        await conn.beginTransaction();
+        const [[atual]] = await conn.query('SELECT id FROM budgets WHERE id = ? FOR UPDATE', [req.params.id]);
+        if (!atual) {
+            await conn.rollback();
+            return res.status(404).json({ erro: 'Orçamento não encontrado' });
+        }
+        const [[{ total }]] = await conn.query('SELECT COUNT(*) AS total FROM budget_images WHERE budget_id = ?', [atual.id]);
+        if (Number(total) >= MAX_IMAGENS) {
+            await conn.rollback();
+            return res.status(400).json({ erro: `Cada orçamento aceita até ${MAX_IMAGENS} imagens` });
+        }
+        const [result] = await conn.query(
+            'INSERT INTO budget_images (budget_id, mime, data) VALUES (?, ?, ?)',
+            [atual.id, req.file.mimetype, req.file.buffer]
+        );
+        await conn.commit();
+        res.status(201).json({ id: result.insertId });
+    } catch (e) {
+        if (conn) await conn.rollback().catch(() => {});
+        console.error(e);
+        res.status(500).json({ erro: 'Erro ao salvar a imagem' });
+    } finally {
+        if (conn) conn.release();
+    }
+});
+
+router.delete('/:id/images/:imageId', async (req, res) => {
+    try {
+        await prepararTabelas();
+        const [result] = await db.query(
+            'DELETE FROM budget_images WHERE id = ? AND budget_id = ?',
+            [req.params.imageId, req.params.id]
+        );
+        if (result.affectedRows === 0) return res.status(404).json({ erro: 'Imagem não encontrada' });
+        res.json({ message: 'Imagem removida' });
+    } catch (e) {
+        console.error(e);
+        res.status(500).json({ erro: 'Erro ao remover a imagem' });
     }
 });
 
