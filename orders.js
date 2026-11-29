@@ -1540,18 +1540,28 @@ function initOrderUsage(modal) {
 }
 
 /* ---------- Desconto de filamento ao entrar em "Imprimindo" ----------
-   Monta o que o pedido precisa (receita do produto × quantidade), sugere um
-   carretel da mesma cor para cada linha e desconta tudo de uma vez. */
+   Soma os gramas do pedido (gramas do produto × quantidade) e pergunta de qual
+   carretel descontar. Dá para buscar o carretel pelo ID (12, 012 ou FIL-012),
+   pela cor, pelo material ou pela marca. */
 
 let printFilamentQueue = Promise.resolve();
 
 // Chamado depois que o pedido foi salvo em "Imprimindo". Pedidos que já têm
-// consumo registrado (ou sem receita) não abrem a janela.
+// consumo registrado não abrem a janela de novo.
 function promptFilamentDeduction(orderId) {
     printFilamentQueue = printFilamentQueue
         .then(() => openFilamentDeduction(orderId))
         .catch((erro) => console.error("Erro no desconto de filamento:", erro));
     return printFilamentQueue;
+}
+
+const normalizeSearch = (text) => String(text ?? "")
+    .normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
+// "12", "012", "#12", "FIL-012", "fil12" -> 12. Outro texto -> null.
+function parseFilamentSearchId(query) {
+    const match = /^(?:fil[-\s]?|#)?0*(\d{1,10})$/i.exec(query.trim());
+    return match ? Number(match[1]) : null;
 }
 
 async function openFilamentDeduction(orderId) {
@@ -1562,7 +1572,7 @@ async function openFilamentDeduction(orderId) {
         console.error("Erro ao montar o desconto de filamento:", erro);
         return;
     }
-    if (plan.deducted || !plan.requirements.length) return;
+    if (plan.deducted) return;
     if (!document.getElementById("orders-board")) return; // saiu da página
 
     return new Promise((resolve) => {
@@ -1572,8 +1582,8 @@ async function openFilamentDeduction(orderId) {
             <div class="product-modal print-filament-modal" role="dialog" aria-modal="true" aria-labelledby="print-filament-title">
                 <div class="modal-header">
                     <div>
-                        <h2 id="print-filament-title">Descontar filamento</h2>
-                        <p></p>
+                        <h2 id="print-filament-title">Qual filamento usar?</h2>
+                        <p class="print-filament-subtitle"></p>
                     </div>
                     <button type="button" class="icon-button" data-action="skip" aria-label="Fechar">
                         <i data-lucide="x"></i>
@@ -1581,9 +1591,31 @@ async function openFilamentDeduction(orderId) {
                 </div>
                 <form novalidate>
                     <div class="form-body">
-                        <p class="print-filament-intro">Confira de qual carretel sai cada cor. Os gramas são descontados do estoque.</p>
-                        <div class="print-filament-rows"></div>
-                        <p class="print-filament-warning" hidden></p>
+                        <div class="print-filament-summary">
+                            <strong class="print-filament-total"></strong>
+                            <ul class="print-filament-products"></ul>
+                            <p class="print-filament-warning" hidden></p>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="print-filament-search">Carretel</label>
+                            <div class="print-filament-search">
+                                <i data-lucide="search" aria-hidden="true"></i>
+                                <input type="search" id="print-filament-search" autocomplete="off"
+                                    placeholder="ID, cor ou material (ex: 12, FIL-012, Preto)"
+                                    title="Busque pelo ID (12 ou FIL-012), cor, material ou marca"
+                                    aria-controls="print-filament-options">
+                            </div>
+                            <div class="print-filament-options" id="print-filament-options" role="radiogroup" aria-label="Carretéis com estoque"></div>
+                            <p class="print-filament-empty" hidden></p>
+                        </div>
+
+                        <div class="form-group print-filament-grams-group">
+                            <label for="print-filament-grams">Gramas a descontar</label>
+                            <input type="number" id="print-filament-grams" min="1" step="1" inputmode="numeric">
+                        </div>
+
+                        <p class="print-filament-hint" hidden></p>
                         <p class="order-usage-error" role="alert" hidden></p>
                     </div>
                     <div class="modal-footer">
@@ -1595,103 +1627,126 @@ async function openFilamentDeduction(orderId) {
                 </form>
             </div>`;
 
-        overlay.querySelector(".modal-header p").textContent =
+        const $ = (selector) => overlay.querySelector(selector);
+        $(".print-filament-subtitle").textContent =
             `Pedido ${formatOrderNumber(plan.order.number)} · ${plan.order.customer || ""} entrou em Imprimindo.`;
 
-        const sameColor = (f, need) =>
-            String(f.material).trim().toLowerCase() === String(need.material).trim().toLowerCase() &&
-            String(f.cor).trim().toLowerCase() === String(need.cor).trim().toLowerCase();
-        const spoolLabel = (f) => `${f.cor} · ${f.material} (${f.marca}) — ${f.peso_g} g`;
-
-        const rowsBox = overlay.querySelector(".print-filament-rows");
-        plan.requirements.forEach((need, index) => {
-            const row = document.createElement("div");
-            row.className = "print-filament-row";
-
-            const head = document.createElement("label");
-            head.className = "print-filament-head";
-            const check = document.createElement("input");
-            check.type = "checkbox";
-            check.checked = true;
-            check.className = "print-filament-check";
-            const title = document.createElement("span");
-            const strong = document.createElement("strong");
-            strong.textContent = `${need.material} ${need.cor}`;
-            const small = document.createElement("small");
-            small.textContent = need.products.join(", ");
-            title.append(strong, small);
-            head.append(check, title);
-
-            const select = document.createElement("select");
-            select.className = "print-filament-spool";
-            select.id = `print-filament-spool-${index}`;
-            select.setAttribute("aria-label", `Carretel para ${need.material} ${need.cor}`);
-            const matching = plan.filaments.filter((f) => sameColor(f, need));
-            const others = plan.filaments.filter((f) => !sameColor(f, need))
-                .sort((a, b) => `${a.material} ${a.cor}`.localeCompare(`${b.material} ${b.cor}`, "pt-BR"));
-            select.append(new Option(matching.length ? "Escolha o carretel" : "Nenhum carretel dessa cor — escolha outro", ""));
-            if (matching.length) {
-                const group = document.createElement("optgroup");
-                group.label = "Mesma cor e material";
-                group.append(...matching.map((f) => new Option(spoolLabel(f), f.id)));
-                select.append(group);
-            }
-            if (others.length) {
-                const group = document.createElement("optgroup");
-                group.label = "Outros carretéis";
-                group.append(...others.map((f) => new Option(spoolLabel(f), f.id)));
-                select.append(group);
-            }
-            if (need.suggested_filament_id) select.value = String(need.suggested_filament_id);
-
-            const grams = document.createElement("input");
-            grams.type = "number";
-            grams.className = "print-filament-grams";
-            grams.min = "1";
-            grams.step = "1";
-            grams.inputMode = "numeric";
-            grams.value = need.grams;
-            grams.setAttribute("aria-label", `Gramas de ${need.material} ${need.cor}`);
-
-            const unit = document.createElement("span");
-            unit.className = "print-filament-unit";
-            unit.textContent = "g";
-
-            const hint = document.createElement("small");
-            hint.className = "print-filament-hint";
-
-            const updateHint = () => {
-                const spool = plan.filaments.find((f) => String(f.id) === select.value);
-                const value = Number(grams.value);
-                hint.textContent = spool && value > spool.peso_g
-                    ? `Esse carretel só tem ${spool.peso_g} g. Escolha outro ou desconte o resto pelo detalhe do pedido.`
-                    : "";
-                hint.hidden = !hint.textContent;
-            };
-            select.addEventListener("change", updateHint);
-            grams.addEventListener("input", updateHint);
-            check.addEventListener("change", () => {
-                select.disabled = grams.disabled = !check.checked;
-                row.classList.toggle("is-skipped", !check.checked);
-            });
-            updateHint();
-
-            const fields = document.createElement("div");
-            fields.className = "print-filament-fields";
-            fields.append(select, grams, unit);
-            row.append(head, fields, hint);
-            rowsBox.append(row);
-        });
-
-        if (plan.without_recipe.length) {
-            const warning = overlay.querySelector(".print-filament-warning");
-            warning.textContent = `Sem filamento cadastrado no produto: ${plan.without_recipe.join(", ")}. ` +
-                "Registre esse consumo pelo detalhe do pedido.";
+        // Resumo do que o pedido gasta
+        $(".print-filament-total").textContent = plan.grams > 0
+            ? `Este pedido gasta ${plan.grams} g de filamento`
+            : "Nenhum produto deste pedido tem gramas cadastrados";
+        $(".print-filament-products").replaceChildren(...plan.products.map((p) => {
+            const li = document.createElement("li");
+            li.textContent = p.grams_each === null
+                ? `${p.quantity}× ${p.name} — sem gramas cadastrados`
+                : `${p.quantity}× ${p.name} — ${p.grams_each} g cada`;
+            return li;
+        }));
+        if (plan.without_grams.length && plan.grams > 0) {
+            const warning = $(".print-filament-warning");
+            warning.textContent = "Alguns produtos não têm gramas cadastrados. Ajuste o total abaixo se precisar.";
             warning.hidden = false;
         }
 
-        const error = overlay.querySelector(".order-usage-error");
-        const submit = overlay.querySelector('button[type="submit"]');
+        const search = $("#print-filament-search");
+        const options = $("#print-filament-options");
+        const empty = $(".print-filament-empty");
+        const gramsInput = $("#print-filament-grams");
+        const hint = $(".print-filament-hint");
+        const error = $(".order-usage-error");
+        const submit = $('button[type="submit"]');
+        gramsInput.value = plan.grams > 0 ? plan.grams : "";
+
+        let selectedId = null;
+        const code = (id) => typeof formatFilamentCode === "function"
+            ? formatFilamentCode(id) : `FIL-${String(id).padStart(3, "0")}`;
+
+        function updateHint() {
+            const spool = plan.filaments.find((f) => f.id === selectedId);
+            const grams = Number(gramsInput.value);
+            hint.textContent = spool && grams > spool.peso_g
+                ? `${code(spool.id)} só tem ${spool.peso_g} g. Escolha outro carretel ou diminua os gramas.`
+                : "";
+            hint.hidden = !hint.textContent;
+            submit.disabled = !selectedId;
+        }
+
+        function select(id) {
+            selectedId = id;
+            options.querySelectorAll(".print-filament-option").forEach((option) => {
+                const on = Number(option.dataset.id) === id;
+                option.classList.toggle("is-selected", on);
+                option.setAttribute("aria-checked", String(on));
+            });
+            error.hidden = true;
+            updateHint();
+        }
+
+        function renderOptions() {
+            const query = search.value;
+            const id = parseFilamentSearchId(query);
+            const text = normalizeSearch(query);
+            const grams = Number(gramsInput.value) || 0;
+            const list = plan.filaments.filter((f) => {
+                if (!text) return true;
+                if (id !== null) return f.id === id;
+                return normalizeSearch(`${code(f.id)} ${f.cor} ${f.material} ${f.marca}`).includes(text);
+            });
+
+            options.replaceChildren(...list.map((f) => {
+                const option = document.createElement("button");
+                option.type = "button";
+                option.className = "print-filament-option";
+                option.dataset.id = f.id;
+                option.setAttribute("role", "radio");
+                option.setAttribute("aria-checked", String(f.id === selectedId));
+                option.classList.toggle("is-selected", f.id === selectedId);
+
+                const swatch = document.createElement("span");
+                swatch.className = "print-filament-swatch";
+                // filamentSwatch (filaments.js) entende nomes como "Preto" ou "Azul claro"
+                const color = typeof filamentSwatch === "function" ? filamentSwatch(f.cor)
+                    : (CSS.supports("color", f.cor) ? f.cor : null);
+                if (color && color !== "transparent") swatch.style.background = color;
+                else swatch.classList.add("is-unknown");
+
+                const info = document.createElement("span");
+                info.className = "print-filament-info";
+                const name = document.createElement("strong");
+                name.textContent = `${f.cor} · ${f.material}`;
+                const meta = document.createElement("small");
+                meta.textContent = `${code(f.id)} · ${f.marca}`;
+                info.append(name, meta);
+
+                const weight = document.createElement("span");
+                weight.className = "print-filament-weight";
+                weight.textContent = `${f.peso_g} g`;
+                if (grams > f.peso_g) weight.classList.add("is-low");
+
+                option.append(swatch, info, weight);
+                return option;
+            }));
+
+            empty.textContent = !plan.filaments.length
+                ? "Nenhum carretel com estoque. Cadastre ou ajuste o peso em Filamentos."
+                : list.length ? "" : (id !== null ? `Nenhum carretel com estoque com o ID ${code(id)}.` : "Nenhum carretel encontrado.");
+            empty.hidden = !empty.textContent;
+            return list;
+        }
+
+        options.addEventListener("click", (event) => {
+            const option = event.target.closest(".print-filament-option");
+            if (option) select(Number(option.dataset.id));
+        });
+        search.addEventListener("input", renderOptions);
+        // Enter na busca: se sobrou um carretel só, ele é escolhido
+        search.addEventListener("keydown", (event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            const list = renderOptions();
+            if (list.length === 1) select(list[0].id);
+        });
+        gramsInput.addEventListener("input", () => { renderOptions(); updateHint(); });
 
         function close() {
             document.removeEventListener("keydown", onKey);
@@ -1701,40 +1756,31 @@ async function openFilamentDeduction(orderId) {
         function onKey(event) {
             if (event.key === "Escape") close();
         }
-
         overlay.addEventListener("click", (event) => {
             if (event.target === overlay || event.target.closest('[data-action="skip"]')) close();
         });
         document.addEventListener("keydown", onKey);
 
-        overlay.querySelector("form").addEventListener("submit", async (event) => {
+        $("form").addEventListener("submit", async (event) => {
             event.preventDefault();
-            const entries = [];
-            for (const row of rowsBox.querySelectorAll(".print-filament-row")) {
-                if (!row.querySelector(".print-filament-check").checked) continue;
-                const filamentId = Number(row.querySelector(".print-filament-spool").value);
-                const value = Number(row.querySelector(".print-filament-grams").value);
-                const name = row.querySelector("strong").textContent;
-                if (!filamentId) {
-                    error.textContent = `Escolha o carretel de ${name} ou desmarque a linha.`;
-                    error.hidden = false;
-                    return;
-                }
-                if (!Number.isInteger(value) || value < 1) {
-                    error.textContent = `Informe os gramas de ${name} (número inteiro).`;
-                    error.hidden = false;
-                    return;
-                }
-                entries.push({ filament_id: filamentId, grams: value });
+            const grams = Number(gramsInput.value);
+            if (!selectedId) {
+                error.textContent = "Escolha o carretel.";
+                error.hidden = false;
+                return;
             }
-            if (!entries.length) return close();
+            if (!Number.isInteger(grams) || grams < 1) {
+                error.textContent = "Informe os gramas a descontar (número inteiro).";
+                error.hidden = false;
+                return;
+            }
 
             submit.disabled = true;
             error.hidden = true;
             try {
                 await orderUsageRequest(`/api/orders/${orderId}/filamentos/lote`, {
                     method: "POST",
-                    body: JSON.stringify({ entries }),
+                    body: JSON.stringify({ entries: [{ filament_id: selectedId, grams }] }),
                 });
                 close();
             } catch (erro) {
@@ -1744,9 +1790,11 @@ async function openFilamentDeduction(orderId) {
             }
         });
 
+        renderOptions();
+        updateHint();
         (document.getElementById("content") || document.body).append(overlay);
         lucide.createIcons();
-        overlay.querySelector(".print-filament-spool")?.focus();
+        search.focus();
     });
 }
 

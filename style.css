@@ -4106,164 +4106,125 @@ a.spec-chip:hover {
 .filament-usage-list small { color: var(--text-muted); font-size: 12px; }
 
 /* ---------- Filamento por unidade (cadastro de produto) ---------- */
-.form-label {
-  font-size: 13px;
-  font-weight: 600;
-}
-
 .form-hint {
-  margin-top: -4px;
   font-size: 13px;
   color: var(--text-muted);
 }
 
-.recipe-list {
+/* ---------- Janela "Qual filamento usar?" (pedido entrou em Imprimindo) ---------- */
+.print-filament-summary {
   display: grid;
-  gap: 8px;
-}
-
-.recipe-list:empty {
-  display: none;
-}
-
-.recipe-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 84px 36px;
-  gap: 8px;
-  align-items: center;
-}
-
-.form-group .recipe-row input {
-  padding: 10px 12px;
-}
-
-.recipe-remove {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  background: none;
-  border: none;
-  border-radius: 6px;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.recipe-remove:hover,
-.recipe-remove:focus-visible {
-  background: var(--border);
-  color: var(--text);
-}
-
-.recipe-remove svg {
-  width: 16px;
-  height: 16px;
-}
-
-.recipe-add {
-  display: inline-flex;
-  align-items: center;
   gap: 6px;
-  align-self: flex-start;
-  padding: 10px 14px;
-}
-
-.recipe-add svg {
-  width: 16px;
-  height: 16px;
-}
-
-.recipe-detail-list {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding-left: 18px;
-}
-
-@media (max-width: 520px) {
-  .recipe-row {
-    grid-template-columns: minmax(0, 1fr) 84px 36px;
-  }
-
-  .recipe-row .recipe-material {
-    grid-column: 1 / -1;
-  }
-}
-
-/* ---------- Janela "Descontar filamento" (pedido entrou em Imprimindo) ---------- */
-.print-filament-intro {
-  margin: 0;
-  font-size: 14px;
-  color: var(--text-muted);
-}
-
-.print-filament-rows {
-  display: grid;
-  gap: 12px;
-}
-
-.print-filament-row {
-  display: grid;
-  gap: 8px;
-  padding: 12px;
+  padding: 12px 14px;
   background: var(--background);
   border: 1px solid var(--border);
   border-radius: 10px;
 }
 
-.print-filament-row.is-skipped {
-  opacity: 0.55;
-}
-
-.print-filament-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  cursor: pointer;
-}
-
-.print-filament-head input {
-  width: 18px;
-  height: 18px;
-  margin-top: 2px;
-  accent-color: var(--primary);
-}
-
-.print-filament-head span {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.print-filament-head small {
-  font-size: 12px;
+.print-filament-products {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
-.print-filament-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 90px auto;
-  align-items: center;
-  gap: 8px;
+.print-filament-search {
+  position: relative;
 }
 
-.print-filament-fields select,
-.print-filament-fields input {
-  min-width: 0;
+.print-filament-search svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.form-group .print-filament-search input {
+  padding-left: 38px;
+}
+
+.print-filament-options {
+  display: grid;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.print-filament-option {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
   padding: 10px 12px;
-  background: var(--surface);
+  background: var(--background);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 8px;
   font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.print-filament-option:hover {
+  border-color: var(--text-muted);
+}
+
+.print-filament-option.is-selected {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.print-filament-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+}
+
+.print-filament-swatch.is-unknown {
+  background: repeating-linear-gradient(45deg, var(--border) 0 4px, transparent 4px 8px);
+}
+
+.print-filament-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 14px;
 }
 
-.print-filament-unit {
-  font-size: 14px;
+.print-filament-info small {
+  font-size: 12px;
   color: var(--text-muted);
+}
+
+.print-filament-weight {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.print-filament-weight.is-low {
+  color: #B45309;
+}
+
+.print-filament-empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.print-filament-grams-group input {
+  max-width: 160px;
 }
 
 .print-filament-hint,
@@ -4274,22 +4235,14 @@ a.spec-chip:hover {
 }
 
 [data-theme="dark"] .print-filament-hint,
-[data-theme="dark"] .print-filament-warning {
+[data-theme="dark"] .print-filament-warning,
+[data-theme="dark"] .print-filament-weight.is-low {
   color: #FBBF24;
 }
 
 .print-filament-hint[hidden],
 .print-filament-warning[hidden],
+.print-filament-empty[hidden],
 .order-usage-error[hidden] {
   display: none;
-}
-
-@media (max-width: 520px) {
-  .print-filament-fields {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .print-filament-fields select {
-    grid-column: 1 / -1;
-  }
 }
