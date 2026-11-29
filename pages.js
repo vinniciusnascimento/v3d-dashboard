@@ -730,7 +730,7 @@ function financePage() {
 <header class="page-header">
     <div>
         <h1>Financeiro</h1>
-        <p>Receitas, despesas e lucro da V3D. Pedidos concluídos entram aqui automaticamente.</p>
+        <p>Quanto entrou, quanto saiu e quanto sobrou.</p>
     </div>
 
     <div class="finance-header-actions">
@@ -745,44 +745,58 @@ function financePage() {
     </div>
 </header>
 
-<!-- Indicadores do período -->
-<section class="stats-grid">
-    <div class="stat-card finance-income-card">
-        <div class="stat-info">
-            <span>Receitas</span>
-            <h2 id="finance-income">R$ 0,00</h2>
-            <small class="finance-projected" id="finance-income-projected" hidden>Receita + a receber: <strong>R$ 0,00</strong></small>
+<!-- Período: vale para o resumo e para a lista de lançamentos -->
+<div class="finance-period-bar">
+    <label for="finance-period">Mostrando:</label>
+    <select id="finance-period">
+        <option value="month">Este mês</option>
+        <option value="last-month">Mês passado</option>
+        <option value="year">Este ano</option>
+        <option value="all">Todo o período</option>
+    </select>
+</div>
+
+<!-- Resumo do período (mesmo visual dos cards da Visão geral) -->
+<section class="stats-grid overview-stats" aria-label="Resumo do período">
+    <div class="stat-card overview-stat finance-income-card">
+        <div class="overview-stat-top">
+            <span class="overview-stat-icon"><i data-lucide="trending-up"></i></span>
+            <span class="overview-stat-label">Receitas</span>
         </div>
-        <div class="stat-icon"><i data-lucide="trending-up"></i></div>
+        <strong class="overview-stat-value" id="finance-income">R$ 0,00</strong>
+        <small class="overview-stat-caption">Dinheiro que entrou</small>
+        <small class="finance-projected" id="finance-income-projected" hidden>Com o que falta receber: <strong>R$ 0,00</strong></small>
     </div>
 
-    <div class="stat-card finance-expense-card">
-        <div class="stat-info">
-            <span>Despesas</span>
-            <h2 id="finance-expense">R$ 0,00</h2>
+    <div class="stat-card overview-stat finance-expense-card">
+        <div class="overview-stat-top">
+            <span class="overview-stat-icon"><i data-lucide="trending-down"></i></span>
+            <span class="overview-stat-label">Despesas</span>
         </div>
-        <div class="stat-icon"><i data-lucide="trending-down"></i></div>
+        <strong class="overview-stat-value" id="finance-expense">R$ 0,00</strong>
+        <small class="overview-stat-caption">Dinheiro que saiu</small>
     </div>
 
-    <div class="stat-card finance-profit-card" id="finance-profit-card">
-        <div class="stat-info">
-            <span>Lucro</span>
-            <h2 id="finance-profit">R$ 0,00</h2>
-            <small class="finance-projected" id="finance-profit-projected" hidden>Lucro + a receber: <strong>R$ 0,00</strong></small>
+    <div class="stat-card overview-stat finance-profit-card" id="finance-profit-card">
+        <div class="overview-stat-top">
+            <span class="overview-stat-icon"><i data-lucide="wallet"></i></span>
+            <span class="overview-stat-label">Lucro</span>
         </div>
-        <div class="stat-icon"><i data-lucide="wallet"></i></div>
+        <strong class="overview-stat-value" id="finance-profit">R$ 0,00</strong>
+        <small class="overview-stat-caption">O que sobrou</small>
+        <small class="finance-projected" id="finance-profit-projected" hidden>Com o que falta receber: <strong>R$ 0,00</strong></small>
     </div>
 </section>
 
 <!-- A receber: pedidos ainda não pagos (não depende do período) -->
-<section class="products-section">
-    <div class="section-header receivables-header">
+<section class="products-section overview-section">
+    <div class="overview-section-header">
         <div>
-            <h2>A receber</h2>
-            <p>Pedidos que ainda não foram pagos (ou pagos em parte), em qualquer etapa.</p>
+            <h2>Falta receber</h2>
+            <p>Pedidos que ainda não foram pagos por completo.</p>
         </div>
         <div class="receivables-total">
-            <span>Total a receber</span>
+            <span>Total</span>
             <strong id="finance-receivable-total">R$ 0,00</strong>
         </div>
     </div>
@@ -790,26 +804,19 @@ function financePage() {
 </section>
 
 <!-- Lançamentos -->
-<section class="products-section">
-    <div class="section-header">
+<section class="products-section overview-section">
+    <div class="overview-section-header">
         <div>
             <h2>Lançamentos</h2>
-            <p>Entradas e saídas do período selecionado.</p>
+            <p>Tudo o que entrou e saiu no período escolhido lá em cima.</p>
         </div>
     </div>
 
     <div class="filters">
         <div class="search-box">
             <i data-lucide="search"></i>
-            <input type="search" id="finance-search" placeholder="Buscar lançamentos...">
+            <input type="search" id="finance-search" placeholder="Buscar lançamentos..." aria-label="Buscar lançamentos">
         </div>
-
-        <select id="finance-period" aria-label="Período">
-            <option value="month">Este mês</option>
-            <option value="last-month">Mês passado</option>
-            <option value="year">Este ano</option>
-            <option value="all">Todo o período</option>
-        </select>
 
         <select id="finance-type-filter" aria-label="Tipo de lançamento">
             <option value="">Receitas e despesas</option>
@@ -830,9 +837,15 @@ function financePage() {
     </div>
 </section>
 
-<section class="products-section">
-<div class="section-header"><div><h2>Parcelas dos pedidos</h2><p>Acompanhe os pagamentos dos pedidos no crédito, desde a criação. A receita entra no Financeiro quando o pedido é concluído.</p></div></div>
-<div id="finance-order-installments" aria-live="polite"></div>
+<!-- Parcelas dos pedidos no crédito -->
+<section class="products-section overview-section">
+    <div class="overview-section-header">
+        <div>
+            <h2>Parcelas dos pedidos</h2>
+            <p>Pedidos pagos no crédito. A receita entra aqui quando o pedido é concluído.</p>
+        </div>
+    </div>
+    <div id="finance-order-installments" aria-live="polite"></div>
 </section>
 <div class="modal-overlay" id="installments-modal" hidden>
   <div class="product-modal" role="dialog" aria-modal="true" aria-label="Gerenciar parcelas">
