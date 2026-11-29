@@ -733,4 +733,4 @@ function initProductsPage() {
 }
 
 // Página inicial
-if (!redirectingToLocalServer) productsPage();
+if (!redirectingToLocalServer) overviewPage();

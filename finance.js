@@ -112,6 +112,34 @@ function renderFinanceSummary(summary) {
 
     document.getElementById("finance-profit-card")
         .classList.toggle("is-negative", summary.lucro < 0);
+
+    renderFinanceProjections();
+}
+
+// Receita e lucro do período somados ao que ainda falta receber dos pedidos.
+// Só aparecem quando os dois dados (período e a receber) estão carregados.
+let financeReceivableTotal = null;
+
+function renderFinanceProjections() {
+    const summary = financeData?.summary;
+    const ready = summary && financeReceivableTotal !== null;
+    const toCents = (value) => Math.round(Number(value || 0) * 100);
+
+    [
+        ["finance-income-projected", summary?.receitas],
+        ["finance-profit-projected", summary?.lucro],
+    ].forEach(([id, base]) => {
+        const element = document.getElementById(id);
+        if (!element) return;
+
+        element.hidden = !ready;
+        if (!ready) return;
+
+        const value = (toCents(base) + toCents(financeReceivableTotal)) / 100;
+        const strong = element.querySelector("strong");
+        strong.textContent = formatMoney(value);
+        strong.classList.toggle("is-negative", value < 0);
+    });
 }
 
 /* ---------- Lista ---------- */
@@ -266,6 +294,7 @@ async function loadFinance() {
         list.innerHTML = '<p class="products-empty" role="alert">Não foi possível carregar o financeiro.</p>';
         metrics.forEach((metric) => { metric.textContent = "—"; });
         document.getElementById("finance-profit-card").classList.remove("is-negative");
+        renderFinanceProjections();
     } finally {
         if (requestId === financeRequestId && list.isConnected) {
             list.removeAttribute("aria-busy");
@@ -677,12 +706,89 @@ function installmentBadge(summary) {
     return `<span class="pay-badge" data-state="${state}">${label}</span>`;
 }
 
+/* ---------- A receber ---------- */
+
+// Quanto ainda falta receber de um pedido:
+//  - crédito: o saldo das parcelas (pagas a qualquer momento, mesmo antes de concluir)
+//  - demais formas: o valor inteiro, até o pedido ser concluído (é quando a receita entra)
+function orderReceivable(order) {
+    const total = Number(order.price) || 0;
+    if (total <= 0) return { total: 0, received: 0, pending: 0 };
+
+    if (order.payment_method === 'credito') {
+        const summary = order.installmentSummary;
+        const received = summary ? Number(summary.received) || 0 : 0;
+        const pending = summary ? Number(summary.pending) || 0 : total;
+        return { total, received, pending };
+    }
+
+    const received = order.status === 'concluido' ? total : 0;
+    return { total, received, pending: total - received };
+}
+
+function renderFinanceReceivables(orders) {
+    const container = document.getElementById('finance-receivables');
+    if (!container) return;
+
+    const rows = orders
+        .map((order) => ({ order, ...orderReceivable(order) }))
+        .filter(({ pending }) => pending > 0)
+        .sort((a, b) => b.pending - a.pending);
+
+    const totalCents = rows.reduce((sum, { pending }) => sum + Math.round(pending * 100), 0);
+    animateFinanceMoney('finance-receivable-total', totalCents / 100);
+    financeReceivableTotal = totalCents / 100;
+    renderFinanceProjections();
+
+    container.removeAttribute('aria-busy');
+    if (!rows.length) {
+        container.innerHTML = '<p class="products-empty">Nenhum valor pendente: todos os pedidos estão pagos.</p>';
+        return;
+    }
+
+    const stageLabel = (value) => ORDER_STATUSES.find((s) => s.value === value)?.label || value;
+
+    container.innerHTML = `
+        <div class="table-wrapper">
+            <table class="products-table table-cards receivables-table">
+                <thead>
+                    <tr>
+                        <th>Pedido</th>
+                        <th>Cliente</th>
+                        <th>Etapa</th>
+                        <th>Pagamento</th>
+                        <th>Total</th>
+                        <th>Recebido</th>
+                        <th class="finance-th-amount">A receber</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${rows.map(({ order, total, received, pending }) => `
+                        <tr>
+                            <td data-label="Pedido">${formatOrderNumber(order.number)}</td>
+                            <td class="cell-title">${escapeHtml(order.customer)}</td>
+                            <td data-label="Etapa">${escapeHtml(stageLabel(order.status))}</td>
+                            <td data-label="Pagamento">${escapeHtml(paymentDescription(order.payment_method, order.installments) || '—')}</td>
+                            <td data-label="Total">${formatMoney(total)}</td>
+                            <td data-label="Recebido">${formatMoney(received)}</td>
+                            <td class="finance-amount cell-amount receivable" data-label="A receber">${formatMoney(pending)}</td>
+                        </tr>`).join('')}
+                </tbody>
+            </table>
+        </div>
+        <p class="receivables-count">${rows.length} ${rows.length === 1 ? 'pedido pendente' : 'pedidos pendentes'}</p>`;
+}
+
 async function loadFinanceInstallmentOrders(quiet = false) {
     const container = document.getElementById('finance-order-installments');
     if (!container) return;
 
     const requestId = ++financeInstallmentOrdersRequestId;
-    if (!quiet) showSkeleton(container, financeTableSkeleton(3));
+    if (!quiet) {
+        showSkeleton(container, financeTableSkeleton(3));
+        const receivables = document.getElementById('finance-receivables');
+        if (receivables) showSkeleton(receivables, financeTableSkeleton(3));
+    }
     try {
         const response = await apiFetch(ORDERS_API_URL);
         if (!response.ok) throw new Error('Não foi possível carregar os pedidos parcelados.');
@@ -700,6 +806,7 @@ async function loadFinanceInstallmentOrders(quiet = false) {
         }));
         if (requestId !== financeInstallmentOrdersRequestId || !container.isConnected) return;
 
+        renderFinanceReceivables(orders);
         financeInstallmentOrders = installmentOrders;
         container.innerHTML = financeInstallmentOrders.length ? '<div class="table-wrapper"><table class="products-table table-cards installments-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Parcelas pagas</th><th>Total</th><th>Parcelas previstas</th><th></th></tr></thead><tbody>' + financeInstallmentOrders.map(order =>
             '<tr><td data-label="Pedido">' + formatOrderNumber(order.number) + '</td><td class="cell-title">' + escapeHtml(order.customer) + '</td><td class="cell-amount">' + installmentBadge(order.installmentSummary) + '</td><td data-label="Total">' + formatMoney(order.price) + '</td><td data-label="Parcelas previstas">' + (Number(order.installments) || 1) + 'x</td><td class="cell-actions"><button type="button" class="order-installments-btn btn-cancel" data-id="' + order.id + '">Gerenciar parcelas</button></td></tr>'
@@ -707,6 +814,13 @@ async function loadFinanceInstallmentOrders(quiet = false) {
     } catch (error) {
         if (requestId === financeInstallmentOrdersRequestId && container.isConnected) {
             container.textContent = error.message;
+            const receivables = document.getElementById('finance-receivables');
+            if (receivables) {
+                receivables.innerHTML = '<p class="products-empty" role="alert">Não foi possível calcular os valores a receber.</p>';
+                receivables.removeAttribute('aria-busy');
+            }
+            financeReceivableTotal = null;
+            renderFinanceProjections();
         }
     } finally {
         if (requestId === financeInstallmentOrdersRequestId && container.isConnected) {
@@ -902,6 +1016,7 @@ function initFinanceInstallments() {
 
 function initFinancePage() {
     financeCurrentPage = 1;
+    financeReceivableTotal = null;
     document.getElementById("finance-export-pdf").addEventListener("click", exportFinancePdf);
     document.getElementById("finance-pagination").addEventListener("click", (event) => {
         const button = event.target.closest("button[data-page-step]");

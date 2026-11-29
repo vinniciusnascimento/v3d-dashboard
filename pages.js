@@ -21,6 +21,7 @@ const paymentOptionsHtml = `<option value="">Não informada</option>` + [
 function removeClasses() {
     allLinks.forEach(link => {
         link.classList.remove("active")
+        link.removeAttribute("aria-current");
     });
 }
 
@@ -747,6 +748,7 @@ function financePage() {
         <div class="stat-info">
             <span>Receitas</span>
             <h2 id="finance-income">R$ 0,00</h2>
+            <small class="finance-projected" id="finance-income-projected" hidden>Receita + a receber: <strong>R$ 0,00</strong></small>
         </div>
         <div class="stat-icon"><i data-lucide="trending-up"></i></div>
     </div>
@@ -763,9 +765,25 @@ function financePage() {
         <div class="stat-info">
             <span>Lucro</span>
             <h2 id="finance-profit">R$ 0,00</h2>
+            <small class="finance-projected" id="finance-profit-projected" hidden>Lucro + a receber: <strong>R$ 0,00</strong></small>
         </div>
         <div class="stat-icon"><i data-lucide="wallet"></i></div>
     </div>
+</section>
+
+<!-- A receber: pedidos ainda não pagos (não depende do período) -->
+<section class="products-section">
+    <div class="section-header receivables-header">
+        <div>
+            <h2>A receber</h2>
+            <p>Pedidos que ainda não foram pagos (ou pagos em parte), em qualquer etapa.</p>
+        </div>
+        <div class="receivables-total">
+            <span>Total a receber</span>
+            <strong id="finance-receivable-total">R$ 0,00</strong>
+        </div>
+    </div>
+    <div id="finance-receivables" aria-live="polite"></div>
 </section>
 
 <!-- Lançamentos -->

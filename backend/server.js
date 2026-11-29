@@ -31,7 +31,7 @@ app.use('/api', catalog);
 app.use('/api', requireSession, express.json(), routes);
 
 if (!process.env.VERCEL) {
-    for (const asset of ['app.js', 'auth.js', 'finance.js', 'orders.js', 'pages.js', 'style.css']) {
+    for (const asset of ['app.js', 'auth.js', 'finance.js', 'orders.js', 'overview.js', 'pages.js', 'style.css']) {
         app.get(`/${asset}`, (req, res) => res.sendFile(file(`../${asset}`)));
     }
     app.use('/assets', express.static(file('../assets')));

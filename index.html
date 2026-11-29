@@ -25,6 +25,7 @@
         <img src="assets/logo-v3d.webp" alt="Logo V3D">
 
         <nav>
+            <a onclick="overviewPage(); return false;" class="linkOverview" href="#"><i data-lucide="layout-dashboard"></i>Visão geral</a>
             <a onclick="productsPage()" class="active linkProducts" href="#"><i data-lucide="package"></i>Produtos</a>
             <a onclick="ordersPage()" class="active linkOrders" href="#"><i data-lucide="clipboard-list"></i>Pedidos</a>
             <a onclick="financePage()" class="active linkFinance" href="#"><i data-lucide="wallet"></i>Financeiro</a>
@@ -47,11 +48,9 @@
     </div>
 
     <main id="content">
-        <!-- Gerado no pages.js -->
         <header class="page-header">
             <div>
-                <h1>Pedidos</h1>
-                <p>Acompanhe os pedidos da V3D.</p>
+                <h1>Visão geral</h1>
             </div>
         </header>
     </main>
@@ -63,6 +62,7 @@
 <script src="orders.js"></script>
 <script src="finance.js"></script>
 <script src="pages.js"></script>
+<script src="overview.js"></script>
 <script src="app.js"></script>
 
 </html>
