@@ -119,31 +119,33 @@ function renderFilamentDetail(filament) {
                 <h1>${escapeHtml(filament.marca)}</h1>
                 <p class="filament-hero-color">
                     <span class="filament-dot${swatch === "transparent" ? " is-clear" : ""}" style="${swatch && swatch !== "transparent" ? `background:${escapeHtml(swatch)}` : ""}"></span>
-                    ${escapeHtml(filament.cor)}
+                    <span>${escapeHtml(filament.cor)}</span>
                 </p>
+            </div>
 
+            <div class="filament-hero-metrics">
                 <p class="filament-hero-stock${low ? " is-low" : ""}">
                     <span>Filamento disponível</span>
                     <strong>${availableWeight}</strong>
                 </p>
 
-                <div class="filament-hero-actions">
-                    <button type="button" class="btn-primary" data-detail-action="edit">
-                        <i data-lucide="pencil"></i> Editar
-                    </button>
-                    <button type="button" class="btn-cancel" data-detail-action="duplicate">
-                        <i data-lucide="copy"></i> Duplicar
-                    </button>
-                    <button type="button" class="btn-cancel filament-btn-delete" data-detail-action="delete">
-                        <i data-lucide="trash-2"></i> Excluir
-                    </button>
+                <div class="filament-hero-price">
+                    <span>Preço pago</span>
+                    <strong>${price == null ? "—" : formatPrice(price)}</strong>
+                    ${bought ? `<small>em ${formatFilamentDate(filament.data_compra)}</small>` : ""}
                 </div>
             </div>
 
-            <div class="filament-hero-price">
-                <span>Preço pago</span>
-                <strong>${price == null ? "—" : formatPrice(price)}</strong>
-                ${bought ? `<small>em ${formatFilamentDate(filament.data_compra)}</small>` : ""}
+            <div class="filament-hero-actions">
+                <button type="button" class="btn-primary" data-detail-action="edit">
+                    <i data-lucide="pencil"></i> Editar
+                </button>
+                <button type="button" class="btn-cancel" data-detail-action="duplicate">
+                    <i data-lucide="copy"></i> Duplicar
+                </button>
+                <button type="button" class="btn-cancel filament-btn-delete" data-detail-action="delete">
+                    <i data-lucide="trash-2"></i> Excluir
+                </button>
             </div>
         </section>
 
