@@ -3,6 +3,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import routes from './routes.js';
 import catalog from './catalog.js';
 import db from './db.js';
+import filament from './filament.js'
 import { auth, hasSession, requireSameOrigin, requireSession } from './auth.js';
 
 const app = express();
@@ -29,6 +30,7 @@ app.use('/api', noStore, requireSameOrigin);
 app.use('/api/auth', auth, (req, res) => res.sendStatus(404));
 app.use('/api', catalog);
 app.use('/api', requireSession, express.json(), routes);
+app.use('/api', requireSession, express.json(), filament);
 
 if (!process.env.VERCEL) {
     for (const asset of ['app.js', 'auth.js', 'budgets.js', 'finance.js', 'orders.js', 'overview.js', 'pages.js', 'style.css']) {
