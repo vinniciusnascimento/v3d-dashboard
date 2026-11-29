@@ -245,9 +245,10 @@ function initItemsEditor(prefix) {
     const addBtn = document.getElementById(id('order-add-product'));
     const list = document.getElementById(id('order-items'));
     const total = document.getElementById(id('order-price'));
-    const panel = document.getElementById(prefix ? 'edit-picker-panel' : 'picker-panel');
-    const grid = document.getElementById(prefix ? 'edit-picker-grid' : 'picker-grid');
-    const picker = document.getElementById(prefix ? 'edit-product-picker' : 'product-picker');
+    // prefixo "" = novo pedido, "edit-" = edição, "budget-" = orçamentos
+    const panel = document.getElementById(`${prefix}picker-panel`);
+    const grid = document.getElementById(`${prefix}picker-grid`);
+    const picker = document.getElementById(`${prefix}product-picker`);
     if (!input || !list || !panel) return null;
     let items = [], selectedProduct = null;
     function render() {
@@ -510,7 +511,9 @@ function initOrdersDragAndDrop() {
 /* ---------- Proposta comercial: PDF desenhado em código (identidade V3D) ---------- */
 
 
-async function exportOrderQuotePDF(order) {
+// opts permite reaproveitar o PDF para orçamentos:
+// { numberLabel, statusTitle, statusLabel, extraTerms, filePrefix }
+async function exportOrderQuotePDF(order, opts = {}) {
     const PDFLib = window.PDFLib;
 
     if (!PDFLib) {
@@ -671,7 +674,7 @@ async function exportOrderQuotePDF(order) {
             });
 
         // Informações do pedido
-        const status =
+        const status = opts.statusLabel ||
             ORDER_STATUSES.find(
                 (item) => item.value === order.status
             )?.label || "Aguardando";
@@ -734,7 +737,7 @@ async function exportOrderQuotePDF(order) {
             align: "right"
         });
 
-        text(`Pedido ${number}`, W - M, 66, {
+        text(opts.numberLabel || `Pedido ${number}`, W - M, 66, {
             size: 10,
             color: lime,
             bold: true,
@@ -762,7 +765,7 @@ async function exportOrderQuotePDF(order) {
             maxWidth: 300
         });
 
-        label("Status do pedido", W - M - 150, y + 14);
+        label(opts.statusTitle || "Status do pedido", W - M - 150, y + 14);
 
         rect(
             W - M - 150,
@@ -945,11 +948,12 @@ async function exportOrderQuotePDF(order) {
         const terms = [
             "Alterações solicitadas após o início da produção poderão gerar custos adicionais.",
             "Peças produzidas por impressão 3D podem apresentar pequenas variações de acabamento.",
-            "Esta proposta está sujeita à confirmação de disponibilidade de materiais."
+            "Esta proposta está sujeita à confirmação de disponibilidade de materiais.",
+            ...(opts.extraTerms || [])
         ];
 
         let termsTop = Math.max(cursor + 28, page === pdf.getPages()[0] ? 515 : 110);
-        if (termsTop + 110 > H - 55) termsTop = nextPage();
+        if (termsTop + 50 + terms.length * 20 > H - 55) termsTop = nextPage();
 
         text("Condições comerciais", M, termsTop, {
             size: 12,
@@ -1053,7 +1057,7 @@ async function exportOrderQuotePDF(order) {
         anchor.href = blobUrl;
 
         anchor.download =
-            `proposta-v3d-${number.replace(/[^0-9]/g, "") || "pedido"}-${safeName}.pdf`;
+            `${opts.filePrefix || "proposta-v3d"}-${number.replace(/[^0-9]/g, "") || "pedido"}-${safeName}.pdf`;
 
         document.body.appendChild(anchor);
         anchor.click();
