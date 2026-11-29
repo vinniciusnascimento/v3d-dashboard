@@ -3475,6 +3475,9 @@ a.spec-chip:hover {
 }
 
 .filament-back:hover { border-color: var(--primary); color: var(--primary); }
+/* Visitante sem login: sem o link para o painel */
+.filament-back[hidden],
+.filament-detail-error a[hidden] { display: none; }
 .filament-back svg { width: 18px; height: 18px; }
 
 .filament-detail-logo { height: 40px; width: auto; }

@@ -5,6 +5,7 @@ import catalog from './catalog.js';
 import db from './db.js';
 import filament from './filament.js'
 import filamentUsage from './filament-usage.js';
+import filamentPublic from './filament-public.js';
 import { auth, hasSession, requireSameOrigin, requireSession } from './auth.js';
 
 const app = express();
@@ -30,6 +31,7 @@ app.get(['/', '/index.html'], noStore, async (req, res) => {
 app.use('/api', noStore, requireSameOrigin);
 app.use('/api/auth', auth, (req, res) => res.sendStatus(404));
 app.use('/api', catalog);
+app.use('/api', filamentPublic); // detalhe do filamento: público, só leitura
 app.use('/api', requireSession, express.json(), routes);
 app.use('/api', requireSession, express.json(), filament);
 app.use('/api', requireSession, express.json(), filamentUsage);

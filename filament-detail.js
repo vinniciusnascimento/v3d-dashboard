@@ -74,6 +74,8 @@ function describeAge(days) {
 
 let currentFilament = null;
 let filamentDetailModals = null;
+// A página é pública. Só quem está logado vê os botões de editar e o histórico de pedidos.
+let filamentCanEdit = false;
 
 function filamentIdFromUrl() {
     const id = Number(new URLSearchParams(window.location.search).get("id"));
@@ -136,6 +138,7 @@ function renderFilamentDetail(filament) {
                 </div>
             </div>
 
+            ${filamentCanEdit ? `
             <div class="filament-hero-actions">
                 <button type="button" class="btn-primary" data-detail-action="edit">
                     <i data-lucide="pencil"></i> Editar
@@ -146,7 +149,7 @@ function renderFilamentDetail(filament) {
                 <button type="button" class="btn-cancel filament-btn-delete" data-detail-action="delete">
                     <i data-lucide="trash-2"></i> Excluir
                 </button>
-            </div>
+            </div>` : ""}
         </section>
 
         <div class="filament-detail-grid">
@@ -167,7 +170,7 @@ function renderFilamentDetail(filament) {
                     <h2>Observações</h2>
                     ${filament.observacoes
                         ? `<p class="filament-detail-notes">${escapeHtml(filament.observacoes)}</p>`
-                        : `<p class="filament-detail-empty">Nenhuma observação. Use “Editar” para anotar temperatura, onde comprou etc.</p>`}
+                        : `<p class="filament-detail-empty">Nenhuma observação.${filamentCanEdit ? " Use “Editar” para anotar temperatura, onde comprou etc." : ""}</p>`}
                 </section>
             </div>
 
@@ -281,33 +284,32 @@ async function renderFilamentUsage(filament) {
     }
 }
 
-// Outros carretéis do mesmo material (busca a lista; se falhar, a seção fica escondida)
-async function renderRelatedFilaments(filament) {
-    try {
-        const all = await filamentRequest(FILAMENTS_API_URL);
-        if (!Array.isArray(all) || currentFilament?.id !== filament.id) return;
+// Outros carretéis do mesmo material (vêm junto com o carretel, da rota pública)
+function renderRelatedFilaments(filament, related, total) {
+    const section = document.getElementById("filament-related");
+    if (!section || !Array.isArray(related) || !related.length) return;
 
-        const sameMaterial = all.filter((f) => f.id !== filament.id && normalizeText(f.material) === normalizeText(filament.material));
-        const section = document.getElementById("filament-related");
-        if (!section || !sameMaterial.length) return;
+    document.getElementById("filament-related-title").textContent =
+        `Outros carretéis de ${filament.material} (${total ?? related.length})`;
+    document.getElementById("filament-related-list").innerHTML = related.map((f) => {
+        const spool = filamentSpoolAttrs(f.cor);
+        return `
+            <a class="filament-related-item" href="${filamentDetailUrl(f.id)}" style="${spool.style}">
+                <span class="filament-spool${spool.className}" aria-hidden="true"><span></span></span>
+                <span class="filament-related-text">
+                    <strong>${escapeHtml(f.cor)}</strong>
+                    <small>${escapeHtml(f.marca)} · ${formatWeight(f.peso_g)}</small>
+                </span>
+            </a>`;
+    }).join("");
+    section.hidden = false;
+}
 
-        document.getElementById("filament-related-title").textContent =
-            `Outros carretéis de ${filament.material} (${sameMaterial.length})`;
-        document.getElementById("filament-related-list").innerHTML = sameMaterial.slice(0, 12).map((f) => {
-            const spool = filamentSpoolAttrs(f.cor);
-            return `
-                <a class="filament-related-item" href="${filamentDetailUrl(f.id)}" style="${spool.style}">
-                    <span class="filament-spool${spool.className}" aria-hidden="true"><span></span></span>
-                    <span class="filament-related-text">
-                        <strong>${escapeHtml(f.cor)}</strong>
-                        <small>${escapeHtml(f.marca)} · ${formatWeight(f.peso_g)}</small>
-                    </span>
-                </a>`;
-        }).join("");
-        section.hidden = false;
-    } catch (erro) {
-        console.error("Erro ao carregar outros filamentos:", erro);
-    }
+// "Voltar para Filamentos" leva ao painel (pede login): só aparece para quem está logado
+function syncFilamentBackLinks() {
+    document.querySelectorAll('a[href="/#filamentos"]').forEach((link) => {
+        link.hidden = !filamentCanEdit;
+    });
 }
 
 function renderFilamentDetailError(title, message) {
@@ -320,19 +322,36 @@ function renderFilamentDetailError(title, message) {
             <p>${message}</p>
             <a href="/#filamentos" class="btn-primary"><i data-lucide="arrow-left"></i> Voltar para Filamentos</a>
         </section>`;
+    syncFilamentBackLinks();
     lucide.createIcons();
+}
+
+// Rota pública (sem login): o carretel, outros do mesmo material e se dá para editar
+async function fetchPublicFilament(id) {
+    const response = await fetch(`/api/publico/filamentos/${id}`);
+    const data = await response.json().catch(() => null);
+    filamentCanEdit = Boolean(data?.can_edit);
+    if (!response.ok) {
+        const error = new Error(data?.error || `HTTP ${response.status}`);
+        error.status = response.status;
+        throw error;
+    }
+    return data;
 }
 
 async function loadFilamentDetail(id) {
     try {
-        currentFilament = await filamentRequest(`${FILAMENTS_API_URL}/${id}`);
+        const data = await fetchPublicFilament(id);
+        currentFilament = data.filament;
         renderFilamentDetail(currentFilament);
-        renderRelatedFilaments(currentFilament);
-        renderFilamentUsage(currentFilament);
+        syncFilamentBackLinks();
+        renderRelatedFilaments(currentFilament, data.related, data.related_total);
+        if (filamentCanEdit) renderFilamentUsage(currentFilament);
     } catch (erro) {
         console.error("Erro ao carregar filamento:", erro);
         if (erro.status === 404 || erro.status === 400) {
-            renderFilamentDetailError("Filamento não encontrado", "Ele pode ter sido excluído. Confira a lista de filamentos.");
+            renderFilamentDetailError("Filamento não encontrado",
+                filamentCanEdit ? "Ele pode ter sido excluído. Confira a lista de filamentos." : "Ele pode ter sido excluído.");
         } else {
             renderFilamentDetailError("Não foi possível carregar", "Verifique sua conexão e tente novamente.");
         }
@@ -365,6 +384,8 @@ function initFilamentDetailTheme() {
 
 function initFilamentDetailPage() {
     initFilamentDetailTheme();
+
+    syncFilamentBackLinks(); // escondido até saber se há login
 
     const id = filamentIdFromUrl();
     if (!id) {
