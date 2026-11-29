@@ -90,6 +90,24 @@ function garantirColunaMakerworld() {
     return colunaMakerworldPronta;
 }
 
+// A imagem é opcional, mas bancos antigos têm products.image NOT NULL e o
+// cadastro sem imagem quebrava. Torna a coluna opcional uma vez, mantendo o tipo.
+let imagemOpcionalPronta = null;
+function garantirImagemOpcional() {
+    if (!imagemOpcionalPronta) {
+        imagemOpcionalPronta = (async () => {
+            const [[coluna]] = await db.query("SHOW COLUMNS FROM products LIKE 'image'");
+            if (coluna && coluna.Null === 'NO' && /^(var)?char\(\d+\)$/i.test(coluna.Type)) {
+                await db.query(`ALTER TABLE products MODIFY image ${coluna.Type} NULL`);
+            }
+        })().catch((erro) => {
+            imagemOpcionalPronta = null; // tenta de novo na próxima requisição
+            throw erro;
+        });
+    }
+    return imagemOpcionalPronta;
+}
+
 // Aceita só links http(s) do MakerWorld; vazio vira null. undefined = inválido.
 function normalizarLinkMakerworld(valor) {
     const texto = String(valor ?? '').trim();
@@ -157,6 +175,7 @@ router.post("/produtos", receberImagem, async (req, res) => {
 
         await garantirColunaMakerworld();
         await garantirColunaGramas();
+        await garantirImagemOpcional();
         const [result] = await db.query(
             `INSERT INTO products (name, \`desc\`, category, price, size, material, colors, makerworld_url, filament_grams, image)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
