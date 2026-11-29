@@ -219,6 +219,17 @@ function createColorsField({ picker, input, addBtn, list }) {
     };
 }
 
+// Gramas de filamento por unidade: vazio = não cadastrado.
+function readFilamentGrams(input) {
+    const text = input.value.trim();
+    if (!text) return { grams: "" };
+    const grams = Number(text);
+    if (!Number.isInteger(grams) || grams < 1 || grams > 100000) {
+        return { error: "Filamento por unidade: informe um número inteiro de gramas (ou deixe vazio)." };
+    }
+    return { grams: String(grams) };
+}
+
 /* ============================================================
    Modal de novo produto
    ============================================================ */
@@ -482,6 +493,8 @@ function initProductForm() {
         event.preventDefault();
 
         const imageFile = document.querySelector("#product-image").files[0];
+        const { grams, error: gramsError } = readFilamentGrams(document.querySelector("#product-filament-grams"));
+        if (gramsError) return alert(gramsError);
 
         const formData = new FormData();
         formData.append("name", document.querySelector("#product-name").value.trim());
@@ -492,6 +505,7 @@ function initProductForm() {
         formData.append("material", document.querySelector("#product-material").value.trim());
         formData.append("makerworld_url", document.querySelector("#product-makerworld").value.trim());
         formData.append("colors", JSON.stringify(newColorsField.get()));
+        formData.append("filament_grams", grams);
 
         if (imageFile) formData.append("image", imageFile);
 
@@ -560,6 +574,7 @@ function initActionModals() {
         makerworld.value = produto.makerworld_url ?? "";
         imageInput.value = "";
         editColorsField.set(parseColors(produto.colors));
+        document.querySelector("#edit-filament-grams").value = produto.filament_grams ?? "";
 
         editModal.hidden = false;
     }
@@ -580,6 +595,10 @@ function initActionModals() {
         const description = document.getElementById("product-detail-description");
         description.textContent = produto.desc || "Sem descrição.";
         description.classList.toggle("is-empty", !produto.desc);
+
+        const gramsBox = document.getElementById("product-detail-filaments");
+        gramsBox.textContent = produto.filament_grams ? `${produto.filament_grams} g` : "Não cadastrado.";
+        gramsBox.classList.toggle("is-empty", !produto.filament_grams);
 
         const link = makerworldLinkHtml(produto.makerworld_url);
         const linkBox = document.getElementById("product-detail-makerworld");
@@ -639,6 +658,9 @@ function initActionModals() {
         const id = editModal.dataset.productId;
         if (!id) return;
 
+        const { grams, error: gramsError } = readFilamentGrams(document.querySelector("#edit-filament-grams"));
+        if (gramsError) return alert(gramsError);
+
         const formData = new FormData();
         formData.append("name", nameInput.value.trim());
         formData.append("desc", description.value.trim());
@@ -648,6 +670,7 @@ function initActionModals() {
         formData.append("material", material.value.trim());
         formData.append("makerworld_url", makerworld.value.trim());
         formData.append("colors", JSON.stringify(editColorsField.get()));
+        formData.append("filament_grams", grams);
 
         if (imageInput.files[0]) formData.append("image", imageInput.files[0]);
 

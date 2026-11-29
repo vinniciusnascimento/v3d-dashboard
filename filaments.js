@@ -415,12 +415,12 @@ function filamentModalsHtml() {
                 <div class="form-grid">
                     <div class="form-group">
                         <label for="filament-brand">Marca *</label>
-                        <input type="text" id="filament-brand" placeholder="Ex: Voolt3D, 3D Lab, Bambu" required maxlength="80">
+                        <input type="text" id="filament-brand" placeholder="Ex: Voolt3D, 3D Lab, Bambu" required maxlength="60">
                     </div>
 
                     <div class="form-group">
                         <label for="filament-material">Material *</label>
-                        <input type="text" id="filament-material" list="filament-materials" placeholder="Ex: PLA" required maxlength="40">
+                        <input type="text" id="filament-material" list="filament-materials" placeholder="Ex: PLA" required maxlength="20">
                         <datalist id="filament-materials">${materialOptions}</datalist>
                     </div>
                 </div>
@@ -430,7 +430,7 @@ function filamentModalsHtml() {
                     <div class="color-input-row">
                         <input type="color" id="filament-color-picker" value="#16A34A" aria-label="Escolher cor">
                         <span class="filament-color-preview" id="filament-color-preview" aria-hidden="true"></span>
-                        <input type="text" id="filament-color" placeholder="Nome ou código (ex: Preto ou #111111)" required maxlength="60">
+                        <input type="text" id="filament-color" placeholder="Nome ou código (ex: Preto ou #111111)" required maxlength="40">
                     </div>
                     <div class="filament-color-quick" id="filament-color-quick">${quickColors}</div>
                 </div>
@@ -445,6 +445,12 @@ function filamentModalsHtml() {
                         <label for="filament-weight">Peso atual (g)</label>
                         <input type="number" id="filament-weight" min="0" step="1" value="1000">
                         <small class="filament-hint">Quanto ainda resta no carretel.</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="filament-initial-weight">Peso inicial (g)</label>
+                        <input type="number" id="filament-initial-weight" min="1" step="1" value="1000">
+                        <small class="filament-hint">Peso do carretel novo. Usado no custo por grama.</small>
                     </div>
                 </div>
 
@@ -462,7 +468,7 @@ function filamentModalsHtml() {
 
                 <div class="form-group">
                     <label for="filament-notes">Observações</label>
-                    <textarea id="filament-notes" rows="3" maxlength="500"
+                    <textarea id="filament-notes" rows="3" maxlength="255"
                         placeholder="Ex: temperatura ideal 215 °C, comprado na Shopee"></textarea>
                 </div>
             </div>
@@ -558,6 +564,7 @@ function createFilamentModals({ onSaved, onDeleted }) {
 
         field("filament-diameter").value = "1.75";
         field("filament-weight").value = "1000";
+        field("filament-initial-weight").value = "1000";
 
         if (filament) {
             field("filament-brand").value = filament.marca || "";
@@ -565,6 +572,7 @@ function createFilamentModals({ onSaved, onDeleted }) {
             colorInput.value = filament.cor || "";
             field("filament-diameter").value = filamentNumber(filament.diametro_mm) ?? 1.75;
             field("filament-weight").value = filamentNumber(filament.peso_g) ?? 1000;
+            field("filament-initial-weight").value = filamentNumber(filament.peso_inicial_g) ?? Math.max(1000, filamentNumber(filament.peso_g) ?? 0);
             field("filament-price").value = filamentNumber(filament.preco) == null ? "" : Number(filament.preco).toFixed(2);
             field("filament-date").value = duplicate ? "" : filamentDateValue(filament.data_compra);
             field("filament-notes").value = filament.observacoes || "";
@@ -589,6 +597,7 @@ function createFilamentModals({ onSaved, onDeleted }) {
             cor: colorInput.value.trim(),
             diametro_mm: Number(field("filament-diameter").value) || 1.75,
             peso_g: field("filament-weight").value === "" ? 1000 : Number(field("filament-weight").value),
+            peso_inicial_g: field("filament-initial-weight").value === "" ? undefined : Number(field("filament-initial-weight").value),
             preco: priceValue === "" ? null : Number(Number(priceValue).toFixed(2)),
             data_compra: field("filament-date").value || null,
             observacoes: field("filament-notes").value.trim() || null,
@@ -600,6 +609,14 @@ function createFilamentModals({ onSaved, onDeleted }) {
         }
         if (!(data.peso_g >= 0)) {
             alert("Informe um peso válido.");
+            return;
+        }
+        if (data.peso_inicial_g !== undefined && !(data.peso_inicial_g >= 1)) {
+            alert("Informe um peso inicial válido.");
+            return;
+        }
+        if (data.peso_inicial_g !== undefined && data.peso_g > data.peso_inicial_g) {
+            alert("O peso atual não pode ser maior que o peso inicial.");
             return;
         }
         if (data.preco !== null && !(data.preco >= 0)) {

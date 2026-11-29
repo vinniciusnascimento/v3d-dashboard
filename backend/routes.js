@@ -22,6 +22,9 @@ import {
     inserirPedido,
     liberarNumeroPedido
 } from './orders-core.js';
+import { garantirColunaGramas, normalizarGramas } from './product-filaments.js';
+
+const ERRO_GRAMAS = 'Filamento por unidade: informe um número inteiro de gramas (1 a 100000) ou deixe vazio';
 
 const router = express.Router();
 
@@ -105,6 +108,7 @@ function normalizarLinkMakerworld(valor) {
 router.get('/produtos', async (req, res) => {
     try {
         await garantirColunaMakerworld();
+        await garantirColunaGramas();
         const [produtos] = await db.query(
             `SELECT p.*, (pi.product_id IS NOT NULL) AS has_image
                FROM products p
@@ -146,12 +150,17 @@ router.post("/produtos", receberImagem, async (req, res) => {
         if (makerworldUrl === undefined) {
             return res.status(400).json({ erro: 'Informe um link válido do MakerWorld' });
         }
+        const gramas = normalizarGramas(req.body.filament_grams);
+        if (gramas === undefined) {
+            return res.status(400).json({ erro: ERRO_GRAMAS });
+        }
 
         await garantirColunaMakerworld();
+        await garantirColunaGramas();
         const [result] = await db.query(
-            `INSERT INTO products (name, \`desc\`, category, price, size, material, colors, makerworld_url, image)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [name, desc, category, price || null, size, material, colors, makerworldUrl, file ? file.originalname : null]
+            `INSERT INTO products (name, \`desc\`, category, price, size, material, colors, makerworld_url, filament_grams, image)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [name, desc, category, price || null, size, material, colors, makerworldUrl, gramas, file ? file.originalname : null]
         );
 
         if (file) await salvarImagem(db, result.insertId, file);
@@ -173,15 +182,23 @@ router.put('/produtos/:id', receberImagem, async (req, res) => {
         if (makerworldUrl === undefined) {
             return res.status(400).json({ erro: 'Informe um link válido do MakerWorld' });
         }
+        // Sem o campo (cliente antigo) o valor atual é mantido.
+        const temGramas = req.body.filament_grams !== undefined;
+        const gramas = normalizarGramas(req.body.filament_grams);
+        if (gramas === undefined) {
+            return res.status(400).json({ erro: ERRO_GRAMAS });
+        }
 
         await garantirColunaMakerworld();
+        await garantirColunaGramas();
         const [result] = await db.query(
             `UPDATE products
                 SET name = ?, \`desc\` = ?, category = ?, price = ?,
                     size = ?, material = ?, colors = ?, makerworld_url = ?,
+                    filament_grams = IF(?, ?, filament_grams),
                     image = COALESCE(?, image)
               WHERE id = ?`,
-            [name, desc, category, price || null, size, material, colors, makerworldUrl, image, id]
+            [name, desc, category, price || null, size, material, colors, makerworldUrl, temGramas, gramas, image, id]
         );
 
         if (result.affectedRows === 0) {

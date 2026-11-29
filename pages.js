@@ -189,6 +189,13 @@ const productsTemplate = `
                     </div>
 
                     <div class="form-group">
+                        <label for="product-filament-grams">Filamento por unidade (g)</label>
+                        <input type="number" id="product-filament-grams" min="1" max="100000" step="1"
+                            inputmode="numeric" placeholder="Ex: 45">
+                        <small class="form-hint">Quantos gramas uma unidade gasta. Quando o pedido entra em Imprimindo, o painel pergunta de qual carretel descontar.</small>
+                    </div>
+
+                    <div class="form-group">
                         <label for="product-image">Imagem do produto</label>
                         <label class="upload-area" id="upload-area" for="product-image">
                             <i data-lucide="image-plus"></i>
@@ -287,6 +294,13 @@ const productsTemplate = `
                     </div>
 
                     <div class="form-group">
+                        <label for="edit-filament-grams">Filamento por unidade (g)</label>
+                        <input type="number" id="edit-filament-grams" min="1" max="100000" step="1"
+                            inputmode="numeric" placeholder="Ex: 45">
+                        <small class="form-hint">Quantos gramas uma unidade gasta. Quando o pedido entra em Imprimindo, o painel pergunta de qual carretel descontar.</small>
+                    </div>
+
+                    <div class="form-group">
                         <label for="edit-image">Imagem do produto</label>
                         <label class="upload-area" for="edit-image">
                             <i data-lucide="image-plus"></i>
@@ -361,6 +375,11 @@ const productsTemplate = `
                         <dd id="product-detail-material"></dd>
                     </div>
                 </dl>
+
+                <div class="order-detail-item">
+                    <dt>Filamento por unidade</dt>
+                    <dd id="product-detail-filaments"></dd>
+                </div>
 
                 <div class="order-detail-item">
                     <dt>MakerWorld</dt>
@@ -707,6 +726,23 @@ function ordersPage() {
                 <dt>Observações</dt>
                 <dd class="order-detail-notes" id="order-detail-notes"></dd>
             </div>
+
+            <section class="order-detail-item order-usage" aria-labelledby="order-usage-title">
+                <dt id="order-usage-title">Filamento usado</dt>
+                <dd>
+                    <ul class="order-usage-list" id="order-usage-list"></ul>
+                    <p class="order-usage-summary" id="order-usage-summary"></p>
+                    <form class="order-usage-form" id="order-usage-form" novalidate>
+                        <select id="order-usage-filament" aria-label="Carretel" required></select>
+                        <input type="number" id="order-usage-grams" min="1" step="1" inputmode="numeric"
+                            placeholder="Gramas" aria-label="Gramas usados" required>
+                        <button type="submit" class="btn-primary" id="order-usage-submit">
+                            <i data-lucide="minus-circle"></i> Descontar
+                        </button>
+                    </form>
+                    <p class="order-usage-error" id="order-usage-error" role="alert" hidden></p>
+                </dd>
+            </section>
         </div>
 
         <div class="modal-footer">

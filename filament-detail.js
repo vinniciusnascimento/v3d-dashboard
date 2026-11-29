@@ -210,6 +210,11 @@ function renderFilamentDetail(filament) {
             </div>
         </div>
 
+        <section class="filament-panel filament-usage-history" id="filament-usage-history" hidden>
+            <h2 id="filament-usage-title">Usado em pedidos</h2>
+            <ul class="filament-usage-list" id="filament-usage-list"></ul>
+        </section>
+
         <section class="filament-panel filament-related" id="filament-related" hidden>
             <h2 id="filament-related-title">Outros carretéis</h2>
             <div class="filament-related-list" id="filament-related-list"></div>
@@ -246,6 +251,34 @@ function bindFilamentCalculator(filament) {
         input.value = preset.dataset.grams;
         update();
     });
+}
+
+// Pedidos em que esse carretel foi usado (registrados no detalhe do pedido)
+async function renderFilamentUsage(filament) {
+    try {
+        const usages = await filamentRequest(`${FILAMENTS_API_URL}/${filament.id}/consumo`);
+        if (!Array.isArray(usages) || currentFilament?.id !== filament.id) return;
+        const section = document.getElementById("filament-usage-history");
+        if (!section || !usages.length) return;
+
+        const total = usages.reduce((sum, u) => sum + u.grams, 0);
+        document.getElementById("filament-usage-title").textContent =
+            `Usado em pedidos · ${formatWeight(total)} no total`;
+        document.getElementById("filament-usage-list").innerHTML = usages.map((u) => {
+            const order = u.order_number != null
+                ? `Pedido #${String(u.order_number).padStart(3, "0")} · ${escapeHtml(u.order_customer || "")}`
+                : "Pedido excluído";
+            const date = new Date(u.created_at);
+            return `
+                <li>
+                    <span>${order}<small>${isNaN(date) ? "" : date.toLocaleDateString("pt-BR")}</small></span>
+                    <strong>${formatWeight(u.grams)}</strong>
+                </li>`;
+        }).join("");
+        section.hidden = false;
+    } catch (erro) {
+        console.error("Erro ao carregar consumo do filamento:", erro);
+    }
 }
 
 // Outros carretéis do mesmo material (busca a lista; se falhar, a seção fica escondida)
@@ -295,6 +328,7 @@ async function loadFilamentDetail(id) {
         currentFilament = await filamentRequest(`${FILAMENTS_API_URL}/${id}`);
         renderFilamentDetail(currentFilament);
         renderRelatedFilaments(currentFilament);
+        renderFilamentUsage(currentFilament);
     } catch (erro) {
         console.error("Erro ao carregar filamento:", erro);
         if (erro.status === 404 || erro.status === 400) {
