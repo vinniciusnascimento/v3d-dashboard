@@ -732,5 +732,12 @@ function initProductsPage() {
     loadProducts();
 }
 
-// Página inicial
-if (!redirectingToLocalServer) overviewPage();
+// Página inicial (/#filamentos abre direto os filamentos, ex: ao voltar dos detalhes)
+if (!redirectingToLocalServer) {
+    if (window.location.hash === "#filamentos") {
+        filamentsPage();
+        history.replaceState(null, "", window.location.pathname + window.location.search);
+    } else {
+        overviewPage();
+    }
+}

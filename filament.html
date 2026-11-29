@@ -1,11 +1,56 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pt-br">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" href="assets/logo-v3d.webp">
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+    <title>V3D - Detalhes do filamento</title>
+    <script>
+        // Aplica o tema salvo antes de pintar a página (evita piscar no modo escuro)
+        document.documentElement.setAttribute("data-theme", localStorage.getItem("v3d-theme") || "light");
+    </script>
 </head>
-<body>
-    
+
+<body class="filament-detail-body">
+    <main class="filament-detail-page">
+        <!-- Barra superior -->
+        <nav class="filament-detail-nav" aria-label="Navegação">
+            <a href="/#filamentos" class="filament-back">
+                <i data-lucide="arrow-left"></i>
+                <span>Voltar para Filamentos</span>
+            </a>
+
+            <img src="assets/logo-v3d.webp" alt="Logo V3D" class="filament-detail-logo">
+
+            <button type="button" id="filament-theme-toggle" class="filament-theme-toggle" aria-label="Alternar tema">
+                <i data-lucide="moon"></i>
+            </button>
+        </nav>
+
+        <!-- Conteúdo preenchido pelo filament-detail.js -->
+        <div id="filament-detail" aria-live="polite" aria-busy="true">
+            <section class="filament-hero" aria-hidden="true">
+                <span class="skeleton filament-hero-skeleton-spool"></span>
+                <div class="filament-hero-info">
+                    <span class="skeleton skeleton-line skeleton-short"></span>
+                    <span class="skeleton skeleton-line skeleton-medium"></span>
+                    <span class="skeleton skeleton-line"></span>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Modais de edição/exclusão (inseridos pelo filament-detail.js) -->
+    <div id="filament-modals"></div>
 </body>
+
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+<script src="auth.js"></script>
+<script src="filament-detail.js"></script>
+<script src="filaments.js"></script>
+<script>initFilamentDetailPage();</script>
+
 </html>

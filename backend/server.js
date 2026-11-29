@@ -33,7 +33,7 @@ app.use('/api', requireSession, express.json(), routes);
 app.use('/api', requireSession, express.json(), filament);
 
 if (!process.env.VERCEL) {
-    for (const asset of ['app.js', 'auth.js', 'budgets.js', 'filaments.js', 'finance.js', 'orders.js', 'overview.js', 'pages.js', 'style.css']) {
+    for (const asset of ['app.js', 'auth.js', 'budgets.js', 'filament.html', 'filament-detail.js', 'filaments.js', 'finance.js', 'orders.js', 'overview.js', 'pages.js', 'style.css']) {
         app.get(`/${asset}`, (req, res) => res.sendFile(file(`../${asset}`)));
     }
     app.use('/assets', express.static(file('../assets')));
