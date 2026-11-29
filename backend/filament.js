@@ -12,6 +12,26 @@ router.get('/filamentos', async (req, res) => {
     }
 });
 
+router.get('/filamentos/:id', async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+
+        if (!Number.isInteger(id) || id <= 0) {
+            return res.status(400).json({ error: 'ID inválido.' });
+        }
+
+        const [rows] = await db.execute('SELECT * FROM filamentos WHERE id = ?', [id]);
+
+        if (rows.length === 0) {
+            return res.status(404).json({ error: 'Filamento não encontrado.' });
+        }
+        res.json(rows[0]);
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: 'Erro ao buscar filamento.' });
+    }
+});
+
 router.post('/filamentos', async (req, res) => {
     try {
         const {
