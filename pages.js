@@ -386,6 +386,7 @@ const productsTemplate = `
 function productsPage() {
     removeClasses()
     productsLink.classList.add("active")
+    productsLink.setAttribute("aria-current", "page")
 
     content.innerHTML = productsTemplate;
     initProductsPage(); // definida no app.js
@@ -394,6 +395,7 @@ function productsPage() {
 function ordersPage() {
     removeClasses()
     ordersLink.classList.add("active")
+    ordersLink.setAttribute("aria-current", "page")
 
     content.innerHTML = `
 <header class="page-header">
@@ -722,6 +724,7 @@ function ordersPage() {
 function financePage() {
     removeClasses()
     financeLink.classList.add("active")
+    financeLink.setAttribute("aria-current", "page")
 
     content.innerHTML = `
 <header class="page-header">

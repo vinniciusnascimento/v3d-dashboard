@@ -71,8 +71,12 @@ const financeAnimations = new WeakMap();
 
 function animateFinanceMoney(elementId, target) {
     const element = document.getElementById(elementId);
-    if (!element) return;
+    if (element) animateNumber(element, target);
+}
 
+// Conta de onde o número estava até o novo valor (1s, desacelerando no fim).
+// `render` desenha cada passo; o padrão escreve o valor em reais.
+function animateNumber(element, target, render = (el, value) => { el.textContent = formatMoney(value); }) {
     const previous = financeAnimations.get(element);
     if (previous) cancelAnimationFrame(previous.frame);
 
@@ -83,11 +87,11 @@ function animateFinanceMoney(elementId, target) {
 
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || from === value) {
         state.value = value;
-        element.textContent = formatMoney(value);
+        render(element, value);
         return;
     }
 
-    element.textContent = formatMoney(from);
+    render(element, from);
     const start = performance.now();
     const duration = 1000;
 
@@ -97,7 +101,7 @@ function animateFinanceMoney(elementId, target) {
         const progress = Math.min((now - start) / duration, 1);
         const eased = 1 - Math.pow(1 - progress, 3);
         state.value = progress === 1 ? value : from + (value - from) * eased;
-        element.textContent = formatMoney(state.value);
+        render(element, state.value);
 
         if (progress < 1) state.frame = requestAnimationFrame(frame);
     }
