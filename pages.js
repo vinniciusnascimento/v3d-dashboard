@@ -26,6 +26,40 @@ function removeClasses() {
     });
 }
 
+/* ---------- Página atual no endereço (/#pedidos) ----------
+   Ao atualizar a página, o painel volta para onde estava; o botão Voltar
+   do navegador também passa entre as páginas. */
+const PAGE_ROUTES = {
+    "visao-geral": () => overviewPage(),
+    produtos: () => productsPage(),
+    filamentos: () => filamentsPage(),
+    pedidos: () => ordersPage(),
+    financeiro: () => financePage(),
+    orcamentos: () => budgetsPage(),
+};
+let currentRoute = null;
+
+// Chamado por cada página ao abrir: grava a rota no endereço.
+function setCurrentRoute(route) {
+    const firstPage = currentRoute === null;
+    currentRoute = route;
+    const hash = `#${route}`;
+    if (window.location.hash === hash) return;
+    // A primeira página só ajusta o endereço (sem criar um passo a mais no Voltar)
+    if (firstPage) history.replaceState(null, "", hash);
+    else history.pushState(null, "", hash);
+}
+
+// Abre a página do endereço (sem rota ou rota desconhecida = Visão geral).
+function openRouteFromHash() {
+    const route = window.location.hash.slice(1);
+    const known = Object.hasOwn(PAGE_ROUTES, route) ? route : "visao-geral";
+    if (known === currentRoute) return;
+    PAGE_ROUTES[known]();
+}
+
+window.addEventListener("hashchange", openRouteFromHash);
+
 function showSkeleton(region, markup) {
     region.setAttribute("aria-busy", "true");
     region.innerHTML = markup;
@@ -409,6 +443,7 @@ const productsTemplate = `
 
 function productsPage() {
     removeClasses()
+    setCurrentRoute("produtos");
     productsLink.classList.add("active")
     productsLink.setAttribute("aria-current", "page")
 
@@ -418,6 +453,7 @@ function productsPage() {
 
 function ordersPage() {
     removeClasses()
+    setCurrentRoute("pedidos");
     ordersLink.classList.add("active")
     ordersLink.setAttribute("aria-current", "page")
 
@@ -764,6 +800,7 @@ function ordersPage() {
 
 function financePage() {
     removeClasses()
+    setCurrentRoute("financeiro");
     financeLink.classList.add("active")
     financeLink.setAttribute("aria-current", "page")
 
@@ -995,6 +1032,7 @@ function financePage() {
 
 function budgetsPage() {
     removeClasses()
+    setCurrentRoute("orcamentos");
     budgetsLink.classList.add("active")
     budgetsLink.setAttribute("aria-current", "page")
 

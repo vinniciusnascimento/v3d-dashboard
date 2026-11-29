@@ -24,6 +24,7 @@ const renderOverviewCount = (element, value) => { element.textContent = Math.rou
 
 function overviewPage() {
     removeClasses();
+    setCurrentRoute("visao-geral");
     const link = document.querySelector(".linkOverview");
     link.classList.add("active");
     link.setAttribute("aria-current", "page");

@@ -849,6 +849,7 @@ ${filamentModalsHtml()}
 function filamentsPage() {
     const link = document.querySelector(".linkFilaments");
     removeClasses();
+    setCurrentRoute("filamentos");
     link?.classList.add("active");
     link?.setAttribute("aria-current", "page");
 

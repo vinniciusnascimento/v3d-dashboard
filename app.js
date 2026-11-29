@@ -841,12 +841,8 @@ function initProductsPage() {
     loadProducts();
 }
 
-// Página inicial (/#filamentos abre direto os filamentos, ex: ao voltar dos detalhes)
+// Página inicial: a do endereço (/#pedidos, /#filamentos...), para o F5 manter
+// a página atual. Sem endereço, abre a Visão geral.
 if (!redirectingToLocalServer) {
-    if (window.location.hash === "#filamentos") {
-        filamentsPage();
-        history.replaceState(null, "", window.location.pathname + window.location.search);
-    } else {
-        overviewPage();
-    }
+    openRouteFromHash();
 }
