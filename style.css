@@ -61,7 +61,7 @@ body {
 
   display: flex;
   flex-direction: column;
-  gap: 36px;
+  gap: 20px;
 
   flex-shrink: 0;
   position: sticky;
@@ -77,13 +77,36 @@ body {
   height: auto;
   object-fit: contain;
   align-self: center;
+  flex-shrink: 0;
 }
 
 /* Navegação */
-.sidebar nav {
+.sidebar nav,
+.sidebar-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+}
+
+.sidebar nav {
+  gap: 12px;
+  margin-top: 6px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.sidebar-group {
+  gap: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.sidebar-group-title {
+  padding: 0 16px 3px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .sidebar nav a {
@@ -91,7 +114,8 @@ body {
   align-items: center;
   gap: 12px;
 
-  padding: 13px 16px;
+  padding: 11px 16px;
+  min-height: 44px;
   border-radius: 10px;
 
   color: var(--text-muted);
@@ -109,6 +133,12 @@ body {
   stroke-width: 1.8;
 }
 
+.sidebar nav a .sidebar-external-icon {
+  width: 14px;
+  height: 14px;
+  margin-inline-start: auto;
+}
+
 .sidebar nav a:hover {
   background-color: var(--nav-hover);
   color: var(--primary);
@@ -122,7 +152,12 @@ body {
 
 .sidebar nav a:focus-visible {
   outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  outline-offset: -2px;
+}
+
+.sidebar-actions {
+  margin-top: auto;
+  flex-shrink: 0;
 }
 
 :is(#theme-toggle, #logout-button) {
@@ -1870,7 +1905,6 @@ a.spec-chip:hover {
     z-index: 1001;
     width: min(280px, 85vw);
     height: 100dvh;
-    overflow-y: auto;
     transform: translateX(-100%);
     transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
       background-color 0.3s ease;
@@ -1880,11 +1914,6 @@ a.spec-chip:hover {
   .sidebar.open {
     transform: translateX(0);
     box-shadow: 0 0 40px rgba(0, 0, 0, 0.3);
-  }
-
-  /* Empurra os botões para o fim da gaveta */
-  .sidebar-actions {
-    margin-top: auto;
   }
 
   .sidebar-backdrop {
@@ -3133,53 +3162,177 @@ a.spec-chip:hover {
 }
 
 /* ============================================================
-   Filamentos
+   Filamentos (lista)
+   Mesmo visual da Visão geral e do Financeiro: números grandes,
+   seções com título e explicação, letras maiores e botões com texto.
+   Reaproveita overview-stat, overview-section e overview-item.
    ============================================================ */
-.filament-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.filament-stats .stat-card:last-child { grid-column: auto; }
-.filament-card .order-meta { margin-top: auto; }
-.filament-price .order-price.is-empty { color: var(--text-muted); font-weight: 500; font-size: 13px; }
 
-.filament-sort {
-  padding: 12px 14px;
+/* Carretéis acabando: laranja (aviso), sem o vermelho de "erro" */
+.overview-stat.is-warning .overview-stat-icon { background: #FEF3C7; color: #B45309; }
+.overview-stat.is-warning .overview-stat-value { color: #B45309; }
+[data-theme="dark"] .overview-stat.is-warning .overview-stat-icon { background: #451A03; color: #FBBF24; }
+[data-theme="dark"] .overview-stat.is-warning .overview-stat-value { color: #FBBF24; }
+
+/* Filtros com rótulo escrito ("Material", "Ordem") */
+.filament-filters { align-items: flex-end; }
+.filament-filters .search-box { min-height: 46px; }
+.filament-filters .search-box input { font-size: 15px; }
+
+.filament-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.filament-filter select {
+  min-height: 46px;
+  padding: 10px 14px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
   color: var(--text);
+  font-size: 15px;
   cursor: pointer;
 }
 
-.filaments-grid {
+.filament-filter select:hover { border-color: var(--primary); }
+
+/* Cards dos carretéis: espaçosos, com rótulos escritos e botões com texto */
+.filament-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 16px;
+  list-style: none;
 }
 
 .filament-card {
   --spool-color: var(--border);
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
-  background: var(--background);
+  gap: 18px;
+  padding: 22px;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  border-radius: 14px;
+  background: var(--surface);
+  animation: fadeIn 0.4s ease-out backwards;
+  animation-delay: calc(var(--i, 0) * 40ms + 0.1s);
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
 
-.filament-card:hover { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08); }
-.filament-card.is-new { animation: cardIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.filament-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+}
 
-.filament-card-top {
+.filament-card.is-new { animation: cardIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards; border-color: var(--primary); }
+.filament-card.is-low { border-color: #F59E0B; border-top: 5px solid #D97706; }
+[data-theme="dark"] .filament-card.is-low { border-color: #92400E; border-top-color: #FBBF24; }
+
+.filament-card-head {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
+  align-items: center;
+  gap: 16px;
 }
 
-.filament-card-top .order-card-actions { margin-left: auto; }
+.filament-card-spool { width: 64px; height: 64px; }
+.filament-card-spool span { width: 20px; height: 20px; }
+
+.filament-card-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.filament-card-name,
+.filament-item-name {
+  color: var(--text);
+  font-family: "Outfit", sans-serif;
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.filament-card-name { font-size: 22px; line-height: 1.2; }
+.filament-item-name { font-size: 16px; }
+.filament-card-name:hover,
+.filament-item-name:hover { color: var(--primary); text-decoration: underline; }
+
+.filament-card .filament-material { font-size: 14px; padding: 4px 12px; }
+
+/* Marca, diâmetro e data com rótulo */
+.filament-card-facts {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--background);
+}
+
+.filament-card-facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+}
+
+.filament-card-facts dt { color: var(--text-muted); white-space: nowrap; }
+.filament-card-facts dd { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+
+/* Quanto resta: o número mais importante do card */
+.filament-card-weight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.filament-card-weight > span:first-child {
+  width: 100%;
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.filament-card-weight strong {
+  font: 600 32px/1.1 "Outfit", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.filament-card.is-low .filament-card-weight strong { color: #B45309; }
+[data-theme="dark"] .filament-card.is-low .filament-card-weight strong { color: #FBBF24; }
+
+.filament-card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.filament-card-actions .overview-button {
+  justify-content: center;
+  min-height: 46px;
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.filament-card-actions .overview-button:first-child {
+  grid-column: 1 / -1;
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+/* Precisam de reposição */
+.filament-restock-item { justify-content: flex-start; }
+.filament-restock-item .overview-item-info { flex: 1 1 200px; }
+.filament-restock-item .overview-due { margin-left: auto; }
 
 /* Carretel desenhado com a cor do filamento */
 .filament-spool {
+  --spool-color: inherit;
   position: relative;
   display: grid;
   place-items: center;
@@ -3195,7 +3348,7 @@ a.spec-chip:hover {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--background);
+  background: var(--surface);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
 }
 
@@ -3211,93 +3364,16 @@ a.spec-chip:hover {
   background: repeating-linear-gradient(45deg, var(--border) 0 4px, var(--surface) 4px 8px);
 }
 
-.filament-title { min-width: 0; }
-
-.filament-title h3 {
-  font-family: "Outfit", sans-serif;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.filament-title p {
-  margin-top: 2px;
-  font-size: 13px;
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.filament-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.filament-material,
-.filament-tag {
+/* Etiqueta de material (página de detalhes) */
+.filament-material {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.filament-material {
   background: var(--primary-light);
   color: var(--primary);
-}
-
-.filament-tag {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-muted);
-  font-weight: 500;
-}
-
-.filament-tag svg { width: 12px; height: 12px; }
-
-.filament-notes {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--surface);
   font-size: 12px;
-  line-height: 1.45;
-  color: var(--text-muted);
-  overflow-wrap: anywhere;
-}
-
-.filament-date {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.filament-date svg { width: 13px; height: 13px; flex-shrink: 0; }
-
-.filament-price {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  line-height: 1.2;
-}
-
-.filament-price small {
-  font-size: 11px;
-  color: var(--text-muted);
+  font-weight: 600;
 }
 
 /* Formulário: cor */
@@ -3320,12 +3396,13 @@ a.spec-chip:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px 4px 6px;
+  min-height: 34px;
+  padding: 4px 12px 4px 8px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--background);
   color: var(--text);
-  font-size: 12px;
+  font-size: 14px;
   cursor: pointer;
   transition: border-color 0.2s;
 }
@@ -3333,54 +3410,25 @@ a.spec-chip:hover {
 .filament-color-chip:hover { border-color: var(--primary); }
 
 .filament-dot {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--border);
 }
 
 .filament-hint {
   min-height: 1em;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
-@media (max-width: 1200px) {
-  .filament-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
 @media (max-width: 600px) {
-  .filaments-grid { grid-template-columns: minmax(0, 1fr); }
-  .filament-sort { width: 100%; }
+  .filament-filters { flex-direction: column; align-items: stretch; }
+  .filament-filters .search-box { min-width: 0; }
+  .filament-cards { grid-template-columns: minmax(0, 1fr); }
+  .filament-card { padding: 18px; }
   .filament-color-preview { display: none; }
 }
-
-@media (max-width: 360px) {
-  .filament-stats { grid-template-columns: minmax(0, 1fr); }
-}
-
-/* Card -> link para os detalhes */
-a.filament-title { text-decoration: none; color: inherit; }
-a.filament-title:hover h3 { color: var(--primary); }
-
-.filament-details-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-  transition: border-color 0.2s, color 0.2s;
-}
-
-.filament-details-link:hover { border-color: var(--primary); color: var(--primary); }
-.filament-details-link svg { width: 15px; height: 15px; }
 
 /* ============================================================
    Detalhes do filamento (filament.html)
@@ -3711,7 +3759,25 @@ a.filament-title:hover h3 { color: var(--primary); }
   overflow-wrap: anywhere;
 }
 
-#calc-cost { color: var(--primary); }
+#calc-pieces { color: var(--primary); }
+.filament-calc-result.is-short #calc-pieces { color: #DC2626; }
+
+.filament-calc-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #FEE2E2;
+  color: #B91C1C;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.filament-calc-warning[hidden] { display: none; }
+.filament-calc-warning svg { width: 16px; height: 16px; flex-shrink: 0; }
+[data-theme="dark"] .filament-calc-warning { background: #450A0A; color: #FCA5A5; }
 
 /* Referência de impressão */
 .filament-temps {

@@ -87,12 +87,12 @@ function formatDiameter(mm) {
     return d == null ? "—" : `${d.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} mm`;
 }
 
-// Preço por kg do carretel (null quando falta preço ou peso)
-function filamentPricePerKg(filament) {
-    const price = filamentNumber(filament.preco);
-    const weight = filamentNumber(filament.peso_g);
-    if (price == null || !weight) return null;
-    return price / (weight / 1000);
+// peso_g é o quanto ainda resta no carretel. Abaixo disso, ele está "acabando".
+const FILAMENT_LOW_GRAMS = 200;
+
+function isFilamentLow(filament) {
+    const grams = filamentNumber(filament.peso_g);
+    return grams != null && grams < FILAMENT_LOW_GRAMS;
 }
 
 // A data vem do MySQL como "2026-11-28" ou ISO; usa só a parte da data.
@@ -131,58 +131,65 @@ async function filamentRequest(url, options = {}) {
     return data;
 }
 
-/* ---------- Card ---------- */
+/* ---------- Card do carretel ----------
+   Pensado para leitura fácil: cor e material em destaque, informações
+   com rótulo escrito, o peso que resta bem grande e botões com texto. */
 
-function createFilamentCard(filament, isNew = false) {
+function filamentName(filament) {
+    return `${filament.cor} · ${filament.material}`;
+}
+
+
+// "Restam 150 g" / "Acabou" para os carretéis que precisam de reposição
+function filamentLowLabel(filament) {
+    const grams = filamentNumber(filament.peso_g) || 0;
+    return grams <= 0
+        ? { label: "Acabou", state: "late" }
+        : { label: `Restam ${formatWeight(grams)}`, state: "today" };
+}
+
+function createFilamentCard(filament, index, isNew = false) {
     const spool = filamentSpoolAttrs(filament.cor);
-    const perKg = filamentPricePerKg(filament);
-    const price = filamentNumber(filament.preco);
+    const low = isFilamentLow(filament);
+    const empty = (filamentNumber(filament.peso_g) || 0) <= 0;
     const bought = formatFilamentDate(filament.data_compra);
     const id = filament.id;
+    const name = escapeHtml(filamentName(filament));
 
     return `
-        <article class="filament-card${isNew ? " is-new" : ""}" data-id="${id}" style="${spool.style}">
-            <div class="filament-card-top">
-                <span class="filament-spool${spool.className}" aria-hidden="true"><span></span></span>
-                <a class="filament-title" href="${filamentDetailUrl(id)}" title="Ver detalhes">
-                    <h3>${escapeHtml(filament.marca)}</h3>
-                    <p>${escapeHtml(filament.cor)}</p>
-                </a>
-                <div class="order-card-actions">
-                    <button type="button" class="order-edit filament-action" data-action="duplicate" data-id="${id}" aria-label="Duplicar filamento" title="Duplicar">
-                        <i data-lucide="copy"></i>
-                    </button>
-                    <button type="button" class="order-edit filament-action" data-action="edit" data-id="${id}" aria-label="Editar filamento" title="Editar">
-                        <i data-lucide="pencil"></i>
-                    </button>
-                    <button type="button" class="order-delete filament-action" data-action="delete" data-id="${id}" aria-label="Excluir filamento" title="Excluir">
-                        <i data-lucide="trash-2"></i>
-                    </button>
+        <li class="filament-card${low ? " is-low" : ""}${isNew ? " is-new" : ""}" data-id="${id}" style="${spool.style}; --i: ${Math.min(index, 10)}">
+            <div class="filament-card-head">
+                <span class="filament-spool filament-card-spool${spool.className}" aria-hidden="true"><span></span></span>
+                <div class="filament-card-title">
+                    <a href="${filamentDetailUrl(id)}" class="filament-card-name">${escapeHtml(filament.cor)}</a>
+                    <span class="filament-material">${escapeHtml(filament.material)}</span>
                 </div>
             </div>
 
-            <div class="filament-tags">
-                <span class="filament-material">${escapeHtml(filament.material)}</span>
-                <span class="filament-tag"><i data-lucide="circle-dot"></i>${formatDiameter(filament.diametro_mm)}</span>
-                <span class="filament-tag"><i data-lucide="weight"></i>${formatWeight(filament.peso_g)}</span>
+            <dl class="filament-card-facts">
+                <div><dt>Marca</dt><dd>${escapeHtml(filament.marca)}</dd></div>
+                <div><dt>Diâmetro</dt><dd>${formatDiameter(filament.diametro_mm)}</dd></div>
+                <div><dt>Comprado em</dt><dd>${bought || "Não informado"}</dd></div>
+            </dl>
+
+            <div class="filament-card-weight">
+                <span>Resta no carretel</span>
+                <strong>${formatWeight(filament.peso_g)}</strong>
+                ${low ? `<span class="overview-due" data-state="${empty ? "late" : "today"}">${empty ? "Acabou" : "Acabando"}</span>` : ""}
             </div>
 
-            ${filament.observacoes ? `<p class="filament-notes">${escapeHtml(filament.observacoes)}</p>` : ""}
-
-            <div class="order-meta">
-                <span class="filament-date">
-                    <i data-lucide="calendar"></i>${bought ? `Comprado em ${bought}` : "Sem data de compra"}
-                </span>
-                <span class="filament-price">
-                    <strong class="order-price${price == null ? " is-empty" : ""}">${price == null ? "Sem preço" : formatPrice(price)}</strong>
-                    ${perKg == null ? "" : `<small>${formatPrice(perKg)}/kg</small>`}
-                </span>
+            <div class="filament-card-actions">
+                <a class="btn-cancel overview-button" href="${filamentDetailUrl(id)}">
+                    <i data-lucide="eye"></i> Ver detalhes
+                </a>
+                <button type="button" class="btn-cancel overview-button filament-action" data-action="edit" data-id="${id}" aria-label="Editar ${name}">
+                    <i data-lucide="pencil"></i> Editar
+                </button>
+                <button type="button" class="btn-cancel overview-button filament-action filament-btn-delete" data-action="delete" data-id="${id}" aria-label="Excluir ${name}">
+                    <i data-lucide="trash-2"></i> Excluir
+                </button>
             </div>
-
-            <a class="filament-details-link" href="${filamentDetailUrl(id)}">
-                Ver detalhes <i data-lucide="arrow-right"></i>
-            </a>
-        </article>
+        </li>
     `;
 }
 
@@ -203,50 +210,98 @@ function sortFilaments(list) {
         recentes: (a, b) => (filamentDateValue(b.data_compra) || "").localeCompare(filamentDateValue(a.data_compra) || "") || b.id - a.id,
         marca: (a, b) => byText("marca")(a, b) || byText("cor")(a, b),
         cor: byText("cor"),
-        preco: (a, b) => (filamentPricePerKg(a) ?? Infinity) - (filamentPricePerKg(b) ?? Infinity),
+        restante: (a, b) => (filamentNumber(a.peso_g) ?? Infinity) - (filamentNumber(b.peso_g) ?? Infinity),
     };
     return [...list].sort(sorters[filamentSort] || sorters.recentes);
 }
 
-function updateFilamentStats() {
-    const totalGrams = allFilaments.reduce((sum, f) => sum + (filamentNumber(f.peso_g) || 0), 0);
-    const totalValue = allFilaments.reduce((sum, f) => sum + (filamentNumber(f.preco) || 0), 0);
-    const priced = allFilaments.filter((f) => filamentPricePerKg(f) != null);
-    const pricedGrams = priced.reduce((sum, f) => sum + Number(f.peso_g), 0);
-    const pricedValue = priced.reduce((sum, f) => sum + Number(f.preco), 0);
-    const avgPerKg = pricedGrams ? pricedValue / (pricedGrams / 1000) : null;
-
-    const set = (id, text) => {
-        const el = document.getElementById(id);
-        if (el) el.textContent = text;
-    };
-    set("filament-stat-count", allFilaments.length);
-    set("filament-stat-weight", totalGrams ? formatWeight(totalGrams) : "0 kg");
-    set("filament-stat-value", formatPrice(totalValue));
-    set("filament-stat-avg", avgPerKg == null ? "—" : formatPrice(avgPerKg));
+function plural(count, singular, pluralForm) {
+    return `${count} ${count === 1 ? singular : pluralForm}`;
 }
 
-// Abas de material montadas a partir do que existe no estoque
-function renderFilamentTabs() {
-    const tabs = document.getElementById("filament-tabs");
-    if (!tabs) return;
+// Números do topo (mesmo visual da Visão geral)
+function updateFilamentStats() {
+    const totalGrams = allFilaments.reduce((sum, f) => sum + (filamentNumber(f.peso_g) || 0), 0);
+    const low = allFilaments.filter(isFilamentLow).length;
+    const materials = new Set(allFilaments.map((f) => normalizeText(f.material)).filter(Boolean)).size;
+
+    const metric = (name) => document.querySelector(`[data-filament-metric="${name}"]`);
+    const caption = (name) => document.querySelector(`[data-filament-caption="${name}"]`);
+    const count = (el, value) => { el.textContent = Math.round(value); };
+    const weight = (el, value) => { el.textContent = formatWeight(Math.round(value)); };
+    const animate = typeof animateNumber === "function"
+        ? animateNumber
+        : (el, value, render) => render(el, value);
+
+    if (!metric("count")) return;
+    animate(metric("count"), allFilaments.length, count);
+    animate(metric("weight"), totalGrams, weight);
+    animate(metric("low"), low, count);
+
+    caption("count").textContent = allFilaments.length
+        ? `Em ${plural(materials, "material", "materiais")} diferentes`
+        : "Nenhum carretel cadastrado";
+    caption("low").textContent = low
+        ? `Com menos de ${FILAMENT_LOW_GRAMS} g restantes`
+        : "Nenhum carretel acabando";
+    document.querySelector('[data-filament-card="low"]')?.classList.toggle("is-warning", low > 0);
+}
+
+// Seção "Precisam de reposição": os carretéis acabando, do mais vazio ao mais cheio
+function renderFilamentRestock() {
+    const region = document.getElementById("filaments-restock");
+    if (!region) return;
+
+    const low = allFilaments.filter(isFilamentLow)
+        .sort((a, b) => (filamentNumber(a.peso_g) || 0) - (filamentNumber(b.peso_g) || 0));
+
+    if (!allFilaments.length) {
+        region.innerHTML = `<p class="products-empty overview-empty">Cadastre seus carretéis para acompanhar o estoque.</p>`;
+        return;
+    }
+
+    if (!low.length) {
+        region.innerHTML = `
+            <p class="overview-all-good">
+                <i data-lucide="circle-check"></i>
+                Tudo certo! Nenhum carretel está acabando.
+            </p>`;
+        return;
+    }
+
+    region.innerHTML = `
+        <ul class="overview-list">
+            ${low.map((filament, index) => {
+                const spool = filamentSpoolAttrs(filament.cor);
+                const due = filamentLowLabel(filament);
+                return `<li class="overview-item filament-restock-item" style="${spool.style}; --i: ${index}">
+                    <span class="filament-spool${spool.className}" aria-hidden="true"><span></span></span>
+                    <div class="overview-item-info">
+                        <a href="${filamentDetailUrl(filament.id)}" class="filament-item-name">${escapeHtml(filamentName(filament))}</a>
+                        <span>${escapeHtml(filament.marca)} · ${formatDiameter(filament.diametro_mm)}</span>
+                    </div>
+                    <span class="overview-due" data-state="${due.state}">${due.label}</span>
+                </li>`;
+            }).join("")}
+        </ul>`;
+}
+
+// Opções do filtro de material, montadas a partir do que existe no estoque
+function renderFilamentMaterialOptions() {
+    const select = document.getElementById("filament-material-filter");
+    if (!select) return;
 
     const counts = new Map();
     allFilaments.forEach((f) => {
         const key = String(f.material || "").trim();
         if (key) counts.set(key, (counts.get(key) || 0) + 1);
     });
-    const materials = [...counts.keys()].sort((a, b) => a.localeCompare(b, "pt-BR"));
     if (filamentMaterialFilter !== "todos" && !counts.has(filamentMaterialFilter)) filamentMaterialFilter = "todos";
 
-    const tab = (value, label, count) => `
-        <button type="button" role="tab" class="budget-tab" data-filter="${escapeHtml(value)}"
-            aria-selected="${filamentMaterialFilter === value}">
-            ${escapeHtml(label)} <span class="budget-tab-count">${count}</span>
-        </button>`;
-
-    tabs.innerHTML = tab("todos", "Todos", allFilaments.length) +
-        materials.map((m) => tab(m, m, counts.get(m))).join("");
+    select.innerHTML = `<option value="todos">Todos os materiais (${allFilaments.length})</option>` +
+        [...counts.keys()].sort((a, b) => a.localeCompare(b, "pt-BR"))
+            .map((m) => `<option value="${escapeHtml(m)}">Só ${escapeHtml(m)} (${counts.get(m)})</option>`).join("");
+    select.value = filamentMaterialFilter;
 }
 
 function renderFilaments(newId = null) {
@@ -259,21 +314,29 @@ function renderFilaments(newId = null) {
     ));
 
     list.innerHTML = visible.length
-        ? visible.map((f) => createFilamentCard(f, String(f.id) === String(newId))).join("")
-        : `<p class="products-empty">${allFilaments.length
-            ? "Nenhum filamento encontrado para esse filtro."
-            : "Nenhum filamento cadastrado. Clique em “Novo filamento” para começar."}</p>`;
+        ? `<ul class="filament-cards">${visible.map((f, i) => createFilamentCard(f, i, String(f.id) === String(newId))).join("")}</ul>`
+        : `<p class="products-empty overview-empty">${allFilaments.length
+            ? "Nenhum carretel encontrado. Tente buscar de outro jeito ou escolha “Todos os materiais”."
+            : "Nenhum carretel cadastrado ainda. Clique em “Novo filamento” para começar."}</p>`;
 
     const count = document.getElementById("filaments-count");
     if (count) {
         count.textContent = allFilaments.length
-            ? `Mostrando ${visible.length} de ${allFilaments.length} carretel${allFilaments.length > 1 ? "is" : ""}`
+            ? `Mostrando ${visible.length} de ${plural(allFilaments.length, "carretel", "carretéis")}`
             : "";
     }
 
-    renderFilamentTabs();
+    renderFilamentMaterialOptions();
+    renderFilamentRestock();
     updateFilamentStats();
     lucide.createIcons();
+}
+
+function filamentListSkeleton(rows) {
+    return `<ul class="overview-list" aria-hidden="true">${Array.from({ length: rows }, () => `
+        <li class="overview-item">
+            <div class="overview-item-info">${skeletonLine("skeleton-medium")}${skeletonLine("skeleton-short")}</div>
+        </li>`).join("")}</ul>`;
 }
 
 async function loadFilaments(showLoading = false, newId = null) {
@@ -282,12 +345,12 @@ async function loadFilaments(showLoading = false, newId = null) {
 
     const requestId = ++filamentsRequestId;
     if (showLoading) {
-        showSkeleton(list, Array.from({ length: 6 }, () => `
-            <div class="skeleton-order" aria-hidden="true">
-                ${skeletonLine("skeleton-medium")}
-                ${skeletonLine("skeleton-short")}
-                ${skeletonLine()}
-            </div>`).join(""));
+        showSkeleton(list, filamentListSkeleton(4));
+        const restock = document.getElementById("filaments-restock");
+        if (restock) showSkeleton(restock, filamentListSkeleton(2));
+        document.querySelectorAll("[data-filament-metric]").forEach((el) => {
+            el.innerHTML = skeletonLine("skeleton-metric");
+        });
     }
 
     try {
@@ -298,10 +361,16 @@ async function loadFilaments(showLoading = false, newId = null) {
     } catch (erro) {
         console.error("Erro ao carregar filamentos:", erro);
         if (requestId !== filamentsRequestId || !list.isConnected) return;
-        list.innerHTML = '<p class="products-empty">Filamentos indisponíveis no momento.</p>';
-        alert("Não foi possível carregar os filamentos.");
+        const message = '<p class="products-empty overview-empty" role="alert">Não foi possível carregar os filamentos. Atualize a página para tentar de novo.</p>';
+        list.innerHTML = message;
+        const restock = document.getElementById("filaments-restock");
+        if (restock) restock.innerHTML = message;
+        document.querySelectorAll("[data-filament-metric]").forEach((el) => { el.textContent = "—"; });
     } finally {
-        if (requestId === filamentsRequestId && list.isConnected) list.removeAttribute("aria-busy");
+        if (requestId === filamentsRequestId && list.isConnected) {
+            list.removeAttribute("aria-busy");
+            document.getElementById("filaments-restock")?.removeAttribute("aria-busy");
+        }
     }
 }
 
@@ -368,8 +437,9 @@ function filamentModalsHtml() {
                     </div>
 
                     <div class="form-group">
-                        <label for="filament-weight">Peso do carretel (g)</label>
-                        <input type="number" id="filament-weight" min="1" step="1" value="1000">
+                        <label for="filament-weight">Peso atual (g)</label>
+                        <input type="number" id="filament-weight" min="0" step="1" value="1000">
+                        <small class="filament-hint">Quanto ainda resta no carretel.</small>
                     </div>
                 </div>
 
@@ -377,7 +447,6 @@ function filamentModalsHtml() {
                     <div class="form-group">
                         <label for="filament-price">Preço pago (R$)</label>
                         <input type="number" id="filament-price" min="0" step="0.01" placeholder="Opcional">
-                        <small class="filament-hint" id="filament-per-kg" aria-live="polite"></small>
                     </div>
 
                     <div class="form-group">
@@ -471,14 +540,6 @@ function createFilamentModals({ onSaved, onDeleted }) {
         syncColorPreview();
     });
 
-    // Preço por kg calculado ao vivo
-    const syncPerKg = () => {
-        const perKg = filamentPricePerKg({ preco: field("filament-price").value, peso_g: field("filament-weight").value });
-        field("filament-per-kg").textContent = perKg == null ? "" : `≈ ${formatPrice(perKg)} por kg`;
-    };
-    field("filament-price").addEventListener("input", syncPerKg);
-    field("filament-weight").addEventListener("input", syncPerKg);
-
     function openForm(filament = null, { duplicate = false } = {}) {
         editingId = filament && !duplicate ? filament.id : null;
         form.reset();
@@ -507,7 +568,6 @@ function createFilamentModals({ onSaved, onDeleted }) {
         const swatch = filamentSwatch(colorInput.value);
         if (swatch && swatch.startsWith("#") && swatch.length === 7) colorPicker.value = swatch;
         syncColorPreview();
-        syncPerKg();
 
         modal.hidden = false;
         field("filament-brand").focus();
@@ -523,7 +583,7 @@ function createFilamentModals({ onSaved, onDeleted }) {
             material: field("filament-material").value.trim(),
             cor: colorInput.value.trim(),
             diametro_mm: Number(field("filament-diameter").value) || 1.75,
-            peso_g: Number(field("filament-weight").value) || 1000,
+            peso_g: field("filament-weight").value === "" ? 1000 : Number(field("filament-weight").value),
             preco: priceValue === "" ? null : Number(Number(priceValue).toFixed(2)),
             data_compra: field("filament-date").value || null,
             observacoes: field("filament-notes").value.trim() || null,
@@ -533,7 +593,7 @@ function createFilamentModals({ onSaved, onDeleted }) {
             alert("Preencha marca, material e cor.");
             return;
         }
-        if (data.peso_g <= 0) {
+        if (!(data.peso_g >= 0)) {
             alert("Informe um peso válido.");
             return;
         }
@@ -627,10 +687,9 @@ function initFilamentModals() {
 }
 
 function initFilamentFilters() {
-    document.getElementById("filament-tabs")?.addEventListener("click", (event) => {
-        const tab = event.target.closest(".budget-tab");
-        if (!tab) return;
-        filamentMaterialFilter = tab.dataset.filter;
+    const material = document.getElementById("filament-material-filter");
+    material?.addEventListener("change", () => {
+        filamentMaterialFilter = material.value;
         renderFilaments();
     });
 
@@ -650,11 +709,18 @@ function initFilamentFilters() {
 /* ---------- Página de lista ---------- */
 
 function filamentsTemplate() {
+    const metrics = [
+        ["count", "Carretéis no estoque", "disc-3", "Somando todos os materiais"],
+        ["weight", "Filamento disponível", "weight", "O que ainda resta em todos os carretéis"],
+        ["low", "Carretéis acabando", "triangle-alert", `Com menos de ${FILAMENT_LOW_GRAMS} g restantes`],
+    ];
+
     return `
+<div class="overview filament-page">
 <header class="page-header">
     <div>
         <h1>Filamentos</h1>
-        <p>Controle os carretéis de filamento disponíveis para impressão.</p>
+        <p>O que tem no estoque e o que está acabando.</p>
     </div>
 
     <button type="button" class="btn-primary" id="new-filament">
@@ -663,64 +729,70 @@ function filamentsTemplate() {
     </button>
 </header>
 
-<!-- Indicadores -->
-<section class="stats-grid filament-stats">
-    <div class="stat-card">
-        <div class="stat-info">
-            <span>Carretéis</span>
-            <h2 id="filament-stat-count">0</h2>
+<!-- Números principais (mesmo visual da Visão geral) -->
+<section class="stats-grid overview-stats" aria-label="Resumo do estoque">
+    ${metrics.map(([id, label, icon, caption]) => `
+    <div class="stat-card overview-stat" data-filament-card="${id}">
+        <div class="overview-stat-top">
+            <span class="overview-stat-icon"><i data-lucide="${icon}"></i></span>
+            <span class="overview-stat-label">${label}</span>
         </div>
-        <div class="stat-icon"><i data-lucide="disc-3"></i></div>
-    </div>
-
-    <div class="stat-card">
-        <div class="stat-info">
-            <span>Peso em estoque</span>
-            <h2 id="filament-stat-weight">0 kg</h2>
-        </div>
-        <div class="stat-icon"><i data-lucide="weight"></i></div>
-    </div>
-
-    <div class="stat-card">
-        <div class="stat-info">
-            <span>Valor investido</span>
-            <h2 id="filament-stat-value">R$ 0,00</h2>
-        </div>
-        <div class="stat-icon"><i data-lucide="wallet"></i></div>
-    </div>
-
-    <div class="stat-card">
-        <div class="stat-info">
-            <span>Custo médio por kg</span>
-            <h2 id="filament-stat-avg">—</h2>
-        </div>
-        <div class="stat-icon"><i data-lucide="scale"></i></div>
-    </div>
+        <strong class="overview-stat-value" data-filament-metric="${id}">0</strong>
+        <small class="overview-stat-caption" data-filament-caption="${id}">${caption}</small>
+    </div>`).join("")}
 </section>
 
-<section class="products-section">
-    <div class="budget-toolbar">
-        <div class="budget-tabs" role="tablist" aria-label="Filtrar filamentos por material" id="filament-tabs"></div>
-
-        <div class="search-box">
-            <i data-lucide="search"></i>
-            <input type="search" id="search-filaments" placeholder="Buscar por marca, cor ou material...">
+<!-- O que precisa de atenção -->
+<section class="products-section overview-section" aria-labelledby="filaments-restock-title">
+    <div class="overview-section-header">
+        <div>
+            <h2 id="filaments-restock-title">Precisam de reposição</h2>
+            <p>Carretéis com menos de ${FILAMENT_LOW_GRAMS} g. Vale comprar mais antes que acabem.</p>
         </div>
+    </div>
+    <div id="filaments-restock" aria-live="polite"></div>
+</section>
 
-        <select id="filament-sort" class="filament-sort" aria-label="Ordenar filamentos">
-            <option value="recentes">Compra mais recente</option>
-            <option value="marca">Marca (A–Z)</option>
-            <option value="cor">Cor (A–Z)</option>
-            <option value="preco">Menor custo por kg</option>
-        </select>
+<!-- Todos os carretéis -->
+<section class="products-section overview-section" aria-labelledby="filaments-all-title">
+    <div class="overview-section-header">
+        <div>
+            <h2 id="filaments-all-title">Todos os carretéis</h2>
+            <p>Clique em “Ver detalhes” para ver tudo sobre um carretel.</p>
+        </div>
     </div>
 
-    <div id="filaments-list" class="filaments-grid" aria-live="polite"></div>
+    <div class="filters filament-filters">
+        <div class="search-box">
+            <i data-lucide="search"></i>
+            <input type="search" id="search-filaments" placeholder="Buscar por cor, marca ou material..." aria-label="Buscar carretéis">
+        </div>
+
+        <label class="filament-filter">
+            <span>Material</span>
+            <select id="filament-material-filter">
+                <option value="todos">Todos os materiais</option>
+            </select>
+        </label>
+
+        <label class="filament-filter">
+            <span>Ordem</span>
+            <select id="filament-sort">
+                <option value="recentes">Comprados por último primeiro</option>
+                <option value="restante">Os mais vazios primeiro</option>
+                <option value="cor">Por cor (A a Z)</option>
+                <option value="marca">Por marca (A a Z)</option>
+            </select>
+        </label>
+    </div>
+
+    <div id="filaments-list" aria-live="polite"></div>
 
     <div class="table-footer">
         <span id="filaments-count" role="status"></span>
     </div>
 </section>
+</div>
 
 ${filamentModalsHtml()}
 `;

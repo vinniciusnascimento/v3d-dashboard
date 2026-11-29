@@ -95,8 +95,7 @@ function renderFilamentDetail(filament) {
     const spool = filamentSpoolAttrs(filament.cor);
     const swatch = filamentSwatch(filament.cor);
     const price = filamentNumber(filament.preco);
-    const perKg = filamentPricePerKg(filament);
-    const perGram = perKg == null ? null : perKg / 1000;
+    const low = isFilamentLow(filament);
     const bought = parseFilamentDate(filament.data_compra);
     const age = daysSince(bought);
     const length = filamentLengthMeters(filament.peso_g, filament);
@@ -138,7 +137,7 @@ function renderFilamentDetail(filament) {
             <div class="filament-hero-price">
                 <span>Preço pago</span>
                 <strong>${price == null ? "—" : formatPrice(price)}</strong>
-                <small>${perKg == null ? "Cadastre o preço para ver o custo" : `${formatPrice(perKg)} por kg`}</small>
+                ${bought ? `<small>em ${formatFilamentDate(filament.data_compra)}</small>` : ""}
             </div>
         </section>
 
@@ -149,9 +148,8 @@ function renderFilamentDetail(filament) {
                     <dl class="filament-specs">
                         ${detailRow("layers", "Material", escapeHtml(filament.material))}
                         ${detailRow("circle-dot", "Diâmetro", formatDiameter(filament.diametro_mm))}
-                        ${detailRow("weight", "Peso do carretel", formatWeight(filament.peso_g))}
-                        ${detailRow("ruler", "Comprimento estimado", `≈ ${formatMeters(length)}`, info ? "" : "densidade padrão do PLA")}
-                        ${detailRow("coins", "Custo por grama", perGram == null ? "—" : perGram.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 3, maximumFractionDigits: 3 }))}
+                        ${detailRow(low ? "triangle-alert" : "weight", "Peso atual", formatWeight(filament.peso_g), low ? "acabando" : "restante no carretel")}
+                        ${detailRow("ruler", "Comprimento restante", `≈ ${formatMeters(length)}`, info ? "" : "densidade padrão do PLA")}
                         ${detailRow("calendar", "Data da compra", formatFilamentDate(filament.data_compra) || "Não informada")}
                         ${detailRow("hourglass", "No estoque há", describeAge(age))}
                     </dl>
@@ -167,8 +165,8 @@ function renderFilamentDetail(filament) {
 
             <div class="filament-detail-col">
                 <section class="filament-panel">
-                    <h2>Calculadora de custo</h2>
-                    <p class="filament-panel-sub">Quanto custa o material de uma peça feita com este carretel.</p>
+                    <h2>Dá para imprimir?</h2>
+                    <p class="filament-panel-sub">Veja se o que resta no carretel é suficiente para uma peça.</p>
 
                     <div class="form-group">
                         <label for="calc-grams">Peso da peça (g)</label>
@@ -179,11 +177,14 @@ function renderFilamentDetail(filament) {
                     </div>
 
                     <dl class="filament-calc-result" id="calc-result">
-                        <div><dt>Custo do material</dt><dd id="calc-cost">—</dd></div>
+                        <div><dt>Peças possíveis</dt><dd id="calc-pieces">—</dd></div>
+                        <div><dt>Sobra depois</dt><dd id="calc-left">—</dd></div>
                         <div><dt>Filamento usado</dt><dd id="calc-length">—</dd></div>
-                        <div><dt>Peças por carretel</dt><dd id="calc-pieces">—</dd></div>
                     </dl>
-                    ${perKg == null ? `<p class="filament-detail-empty">Sem preço cadastrado: o custo não pode ser calculado.</p>` : ""}
+                    <p class="filament-calc-warning" id="calc-warning" hidden>
+                        <i data-lucide="triangle-alert"></i>
+                        <span>Não dá: falta filamento para essa peça.</span>
+                    </p>
                 </section>
 
                 <section class="filament-panel">
@@ -214,18 +215,20 @@ function renderFilamentDetail(filament) {
 
 function bindFilamentCalculator(filament) {
     const input = document.getElementById("calc-grams");
-    const perKg = filamentPricePerKg(filament);
-    const spoolGrams = filamentNumber(filament.peso_g);
+    const remaining = filamentNumber(filament.peso_g) || 0;
+    const warning = document.getElementById("calc-warning");
+    const set = (id, text) => { document.getElementById(id).textContent = text; };
 
     function update() {
         const grams = Number(String(input.value).replace(",", "."));
         const valid = grams > 0;
-        document.getElementById("calc-cost").textContent =
-            valid && perKg != null ? formatPrice((grams / 1000) * perKg) : "—";
-        document.getElementById("calc-length").textContent =
-            valid ? `≈ ${formatMeters(filamentLengthMeters(grams, filament))}` : "—";
-        document.getElementById("calc-pieces").textContent =
-            valid && spoolGrams ? Math.floor(spoolGrams / grams).toLocaleString("pt-BR") : "—";
+        const pieces = valid ? Math.floor(remaining / grams) : null;
+
+        set("calc-pieces", valid ? pieces.toLocaleString("pt-BR") : "—");
+        set("calc-left", valid && pieces > 0 ? formatWeight(remaining - grams) : "—");
+        set("calc-length", valid ? `≈ ${formatMeters(filamentLengthMeters(grams, filament))}` : "—");
+        warning.hidden = !(valid && pieces === 0);
+        document.getElementById("calc-result").classList.toggle("is-short", valid && pieces === 0);
     }
 
     input.addEventListener("input", update);
