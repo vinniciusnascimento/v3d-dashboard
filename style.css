@@ -3228,8 +3228,8 @@ a.spec-chip:hover {
 }
 
 .filament-card.is-new { animation: cardIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards; border-color: var(--primary); }
-.filament-card.is-low { border-color: #F59E0B; border-top: 5px solid #D97706; }
-[data-theme="dark"] .filament-card.is-low { border-color: #92400E; border-top-color: #FBBF24; }
+.filament-card.is-low { border-color: #E5BA75; }
+[data-theme="dark"] .filament-card.is-low { border-color: #8C622C; }
 
 .filament-card-head {
   display: flex;
@@ -3242,11 +3242,25 @@ a.spec-chip:hover {
 
 .filament-card-title {
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
+
+.filament-card-alert {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-self: flex-start;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.filament-card-alert svg { width: 13px; height: 13px; }
 
 .filament-card-name,
 .filament-item-name {
@@ -3319,11 +3333,8 @@ a.spec-chip:hover {
   text-decoration: none;
 }
 
-.filament-card-actions .overview-button:first-child {
-  grid-column: 1 / -1;
-  border-color: var(--primary);
-  color: var(--primary);
-}
+.filament-card-actions .overview-button:first-child { grid-column: 1 / -1; }
+.filament-card-actions .overview-button:not(.filament-btn-delete):hover { border-color: var(--primary); color: var(--primary); }
 
 /* Precisam de reposição */
 .filament-restock-item { justify-content: flex-start; }
@@ -3427,6 +3438,7 @@ a.spec-chip:hover {
   .filament-filters .search-box { min-width: 0; }
   .filament-cards { grid-template-columns: minmax(0, 1fr); }
   .filament-card { padding: 18px; }
+  .filament-card-head { gap: 8px; }
   .filament-color-preview { display: none; }
 }
 
@@ -3587,6 +3599,31 @@ a.spec-chip:hover {
   background: var(--background);
   font-size: 12px;
 }
+
+.filament-hero-stock {
+  display: grid;
+  align-self: flex-start;
+  gap: 2px;
+  margin-top: 4px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+.filament-hero-stock span {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.filament-hero-stock strong {
+  font-family: "Outfit", sans-serif;
+  font-size: 32px;
+  line-height: 1.1;
+}
+
+.filament-hero-stock.is-low { background: #FEF3C7; color: #B45309; }
+[data-theme="dark"] .filament-hero-stock.is-low { background: #451A03; color: #FBBF24; }
 
 .filament-hero-actions {
   display: flex;

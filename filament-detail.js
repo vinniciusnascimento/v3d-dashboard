@@ -95,6 +95,7 @@ function renderFilamentDetail(filament) {
     const spool = filamentSpoolAttrs(filament.cor);
     const swatch = filamentSwatch(filament.cor);
     const price = filamentNumber(filament.preco);
+    const availableWeight = formatWeight(filament.peso_g);
     const low = isFilamentLow(filament);
     const bought = parseFilamentDate(filament.data_compra);
     const age = daysSince(bought);
@@ -119,6 +120,11 @@ function renderFilamentDetail(filament) {
                 <p class="filament-hero-color">
                     <span class="filament-dot${swatch === "transparent" ? " is-clear" : ""}" style="${swatch && swatch !== "transparent" ? `background:${escapeHtml(swatch)}` : ""}"></span>
                     ${escapeHtml(filament.cor)}
+                </p>
+
+                <p class="filament-hero-stock${low ? " is-low" : ""}">
+                    <span>Filamento disponível</span>
+                    <strong>${availableWeight}</strong>
                 </p>
 
                 <div class="filament-hero-actions">
@@ -148,7 +154,7 @@ function renderFilamentDetail(filament) {
                     <dl class="filament-specs">
                         ${detailRow("layers", "Material", escapeHtml(filament.material))}
                         ${detailRow("circle-dot", "Diâmetro", formatDiameter(filament.diametro_mm))}
-                        ${detailRow(low ? "triangle-alert" : "weight", "Peso atual", formatWeight(filament.peso_g), low ? "acabando" : "restante no carretel")}
+                        ${detailRow(low ? "triangle-alert" : "weight", "Peso atual", availableWeight, low ? "acabando" : "restante no carretel")}
                         ${detailRow("ruler", "Comprimento restante", `≈ ${formatMeters(length)}`, info ? "" : "densidade padrão do PLA")}
                         ${detailRow("calendar", "Data da compra", formatFilamentDate(filament.data_compra) || "Não informada")}
                         ${detailRow("hourglass", "No estoque há", describeAge(age))}

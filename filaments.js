@@ -164,6 +164,11 @@ function createFilamentCard(filament, index, isNew = false) {
                     <a href="${filamentDetailUrl(id)}" class="filament-card-name">${escapeHtml(filament.cor)}</a>
                     <span class="filament-material">${escapeHtml(filament.material)}</span>
                 </div>
+                ${low ? `
+                    <span class="overview-due filament-card-alert" data-state="${empty ? "late" : "today"}">
+                        <i data-lucide="triangle-alert" aria-hidden="true"></i>
+                        ${empty ? "Acabou" : "Acabando"}
+                    </span>` : ""}
             </div>
 
             <dl class="filament-card-facts">
@@ -175,7 +180,6 @@ function createFilamentCard(filament, index, isNew = false) {
             <div class="filament-card-weight">
                 <span>Resta no carretel</span>
                 <strong>${formatWeight(filament.peso_g)}</strong>
-                ${low ? `<span class="overview-due" data-state="${empty ? "late" : "today"}">${empty ? "Acabou" : "Acabando"}</span>` : ""}
             </div>
 
             <div class="filament-card-actions">
@@ -212,7 +216,8 @@ function sortFilaments(list) {
         cor: byText("cor"),
         restante: (a, b) => (filamentNumber(a.peso_g) ?? Infinity) - (filamentNumber(b.peso_g) ?? Infinity),
     };
-    return [...list].sort(sorters[filamentSort] || sorters.recentes);
+    const compare = sorters[filamentSort] || sorters.recentes;
+    return [...list].sort((a, b) => Number(isFilamentLow(b)) - Number(isFilamentLow(a)) || compare(a, b));
 }
 
 function plural(count, singular, pluralForm) {
