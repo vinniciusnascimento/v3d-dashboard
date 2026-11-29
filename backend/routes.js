@@ -22,9 +22,9 @@ import {
     inserirPedido,
     liberarNumeroPedido
 } from './orders-core.js';
-import { garantirColunaGramas, normalizarGramas } from './product-filaments.js';
+import { garantirColunaGramas, lerPartes, colunasPartes, partesDoProduto } from './product-filaments.js';
 
-const ERRO_GRAMAS = 'Filamento por unidade: informe um número inteiro de gramas (1 a 100000) ou deixe vazio';
+const ERRO_GRAMAS = 'Filamento por unidade: cada filamento precisa de um número inteiro de gramas (1 a 100000), até 10 filamentos';
 
 const router = express.Router();
 
@@ -132,6 +132,7 @@ router.get('/produtos', async (req, res) => {
                FROM products p
           LEFT JOIN product_images pi ON pi.product_id = p.id`
         );
+        for (const produto of produtos) produto.filament_parts = partesDoProduto(produto);
 
         res.json(produtos);
 
@@ -168,18 +169,21 @@ router.post("/produtos", receberImagem, async (req, res) => {
         if (makerworldUrl === undefined) {
             return res.status(400).json({ erro: 'Informe um link válido do MakerWorld' });
         }
-        const gramas = normalizarGramas(req.body.filament_grams);
-        if (gramas === undefined) {
+        const { parts, error: erroPartes } = lerPartes(req.body);
+        if (erroPartes) {
             return res.status(400).json({ erro: ERRO_GRAMAS });
         }
+        const filamento = colunasPartes(parts ?? []);
 
         await garantirColunaMakerworld();
         await garantirColunaGramas();
         await garantirImagemOpcional();
         const [result] = await db.query(
-            `INSERT INTO products (name, \`desc\`, category, price, size, material, colors, makerworld_url, filament_grams, image)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [name, desc, category, price || null, size, material, colors, makerworldUrl, gramas, file ? file.originalname : null]
+            `INSERT INTO products (name, \`desc\`, category, price, size, material, colors, makerworld_url,
+                                   filament_grams, filament_parts, image)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [name, desc, category, price || null, size, material, colors, makerworldUrl,
+             filamento.total, filamento.json, file ? file.originalname : null]
         );
 
         if (file) await salvarImagem(db, result.insertId, file);
@@ -201,12 +205,13 @@ router.put('/produtos/:id', receberImagem, async (req, res) => {
         if (makerworldUrl === undefined) {
             return res.status(400).json({ erro: 'Informe um link válido do MakerWorld' });
         }
-        // Sem o campo (cliente antigo) o valor atual é mantido.
-        const temGramas = req.body.filament_grams !== undefined;
-        const gramas = normalizarGramas(req.body.filament_grams);
-        if (gramas === undefined) {
+        // Sem o campo (cliente antigo) o filamento atual é mantido.
+        const { parts, error: erroPartes } = lerPartes(req.body);
+        if (erroPartes) {
             return res.status(400).json({ erro: ERRO_GRAMAS });
         }
+        const temFilamento = parts !== null;
+        const filamento = colunasPartes(parts ?? []);
 
         await garantirColunaMakerworld();
         await garantirColunaGramas();
@@ -215,9 +220,11 @@ router.put('/produtos/:id', receberImagem, async (req, res) => {
                 SET name = ?, \`desc\` = ?, category = ?, price = ?,
                     size = ?, material = ?, colors = ?, makerworld_url = ?,
                     filament_grams = IF(?, ?, filament_grams),
+                    filament_parts = IF(?, ?, filament_parts),
                     image = COALESCE(?, image)
               WHERE id = ?`,
-            [name, desc, category, price || null, size, material, colors, makerworldUrl, temGramas, gramas, image, id]
+            [name, desc, category, price || null, size, material, colors, makerworldUrl,
+             temFilamento, filamento.total, temFilamento, filamento.json, image, id]
         );
 
         if (result.affectedRows === 0) {

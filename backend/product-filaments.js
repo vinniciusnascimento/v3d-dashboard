@@ -1,25 +1,75 @@
 import db from './db.js';
 
-// Gramas de filamento que uma unidade do produto gasta (sem cor nem material).
-// O carretel é escolhido quando o pedido entra em "Imprimindo" (ver filament-usage.js).
-// A coluna se cria sozinha, como makerworld_url.
+// Filamento que uma unidade do produto gasta, só em gramas (sem cor nem material).
+// Peças com mais de um filamento têm uma parte para cada: [40, 10] = Filamento 1
+// com 40 g e Filamento 2 com 10 g. O carretel de cada parte é escolhido quando o
+// pedido entra em "Imprimindo" (ver filament-usage.js).
+//
+// filament_parts guarda a lista em JSON; filament_grams guarda o total (produtos
+// cadastrados antes da lista só têm o total, que vira uma parte só).
+// As colunas se criam sozinhas, como makerworld_url.
 
-let columnReady;
-export function garantirColunaGramas() {
-    if (!columnReady) {
-        columnReady = db.query('ALTER TABLE products ADD COLUMN filament_grams INT NULL')
-            .catch((err) => {
-                if (err.code === 'ER_DUP_FIELDNAME') return;
-                columnReady = null; // tenta de novo na próxima requisição
-                throw err;
-            });
-    }
-    return columnReady;
+export const MAX_PARTES = 10;
+
+function addColumn(sql) {
+    return db.query(sql).catch((err) => {
+        if (err.code !== 'ER_DUP_FIELDNAME') throw err;
+    });
 }
 
-// Vazio = null (não cadastrado). Inteiro de 1 a 100000 = ok. Outro valor = undefined (inválido).
-export function normalizarGramas(value) {
-    if (value === undefined || value === null || String(value).trim() === '') return null;
-    const grams = Number(value);
-    return Number.isInteger(grams) && grams >= 1 && grams <= 100000 ? grams : undefined;
+let columnsReady;
+export function garantirColunaGramas() {
+    if (!columnsReady) {
+        columnsReady = Promise.all([
+            addColumn('ALTER TABLE products ADD COLUMN filament_grams INT NULL'),
+            addColumn('ALTER TABLE products ADD COLUMN filament_parts VARCHAR(255) NULL'),
+        ]).catch((err) => {
+            columnsReady = null; // tenta de novo na próxima requisição
+            throw err;
+        });
+    }
+    return columnsReady;
+}
+
+const gramaValida = (g) => Number.isInteger(g) && g >= 1 && g <= 100000;
+
+// Aceita array ou JSON ("[40,10]"). Vazio = [] (não cadastrado). Inválido = undefined.
+export function normalizarPartes(value) {
+    if (value === undefined || value === null || String(value).trim() === '') return [];
+    let list = value;
+    if (typeof list === 'string') {
+        try { list = JSON.parse(list); } catch { return undefined; }
+    }
+    if (!Array.isArray(list) || list.length > MAX_PARTES) return undefined;
+    const parts = list.map(Number);
+    return parts.every(gramaValida) ? parts : undefined;
+}
+
+// Lê o corpo do cadastro/edição. Devolve { parts } ou { error }; parts null = campo ausente.
+export function lerPartes(body) {
+    if (body.filament_parts !== undefined) {
+        const parts = normalizarPartes(body.filament_parts);
+        return parts === undefined ? { error: true } : { parts };
+    }
+    if (body.filament_grams !== undefined) { // cliente antigo: um total só
+        const text = String(body.filament_grams ?? '').trim();
+        if (!text) return { parts: [] };
+        const grams = Number(text);
+        return gramaValida(grams) ? { parts: [grams] } : { error: true };
+    }
+    return { parts: null };
+}
+
+// Valores das colunas para gravar: { json, total }.
+export function colunasPartes(parts) {
+    return parts.length
+        ? { json: JSON.stringify(parts), total: parts.reduce((sum, g) => sum + g, 0) }
+        : { json: null, total: null };
+}
+
+// Lista de partes de um produto lido do banco.
+export function partesDoProduto(row) {
+    const parts = normalizarPartes(row?.filament_parts);
+    if (parts?.length) return parts;
+    return gramaValida(Number(row?.filament_grams)) ? [Number(row.filament_grams)] : [];
 }

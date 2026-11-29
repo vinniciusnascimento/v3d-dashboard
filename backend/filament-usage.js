@@ -2,7 +2,7 @@ import express from 'express';
 import db from './db.js';
 import { garantirPesoInicial } from './filament.js';
 import { garantirTabelaItens } from './orders-core.js';
-import { garantirColunaGramas } from './product-filaments.js';
+import { garantirColunaGramas, partesDoProduto } from './product-filaments.js';
 
 // Consumo de filamento por pedido: cada registro desconta gramas de um carretel.
 // O custo é calculado no momento do registro e fica guardado, para não mudar
@@ -157,8 +157,8 @@ router.post('/orders/:id/filamentos/lote', async (req, res) => {
     const orderId = parseId(req.params.id);
     if (!orderId) return res.status(400).json({ error: 'ID inválido.' });
     const list = req.body?.entries;
-    if (!Array.isArray(list) || list.length < 1 || list.length > 20) {
-        return res.status(400).json({ error: 'Informe de 1 a 20 carretéis para descontar.' });
+    if (!Array.isArray(list) || list.length < 1 || list.length > 50) {
+        return res.status(400).json({ error: 'Informe de 1 a 50 linhas para descontar.' });
     }
     const entries = [];
     for (const item of list) {
@@ -174,8 +174,9 @@ router.post('/orders/:id/filamentos/lote', async (req, res) => {
     }
 });
 
-// Quanto filamento o pedido gasta (gramas do produto × quantidade) e a lista
-// de carretéis com estoque, para escolher de qual sai.
+// Quanto filamento o pedido gasta e a lista de carretéis com estoque.
+// Cada filamento de cada produto vira uma linha ("parte") que recebe o seu
+// carretel: Vaso com [40, 10] e quantidade 3 -> 120 g (Filamento 1) e 30 g (Filamento 2).
 router.get('/orders/:id/filamentos/plano', async (req, res) => {
     const orderId = parseId(req.params.id);
     if (!orderId) return res.status(400).json({ error: 'ID inválido.' });
@@ -185,7 +186,7 @@ router.get('/orders/:id/filamentos/plano', async (req, res) => {
     if (!order) return res.status(404).json({ error: 'Pedido não encontrado.' });
 
     const [items] = await db.execute(
-        `SELECT i.product_name, i.quantity, p.filament_grams
+        `SELECT i.product_name, i.quantity, p.filament_grams, p.filament_parts
          FROM order_items i
          LEFT JOIN products p ON p.id = i.product_id
          WHERE i.order_id = ? ORDER BY i.id`,
@@ -202,16 +203,23 @@ router.get('/orders/:id/filamentos/plano', async (req, res) => {
     const products = items.map((i) => ({
         name: i.product_name,
         quantity: i.quantity,
-        grams_each: i.filament_grams ?? null,
+        parts: partesDoProduto(i),
     }));
-    const grams = products.reduce((sum, p) => sum + (p.grams_each ?? 0) * p.quantity, 0);
+    const parts = products.flatMap((p) => p.parts.map((gramsEach, index) => ({
+        product: p.name,
+        quantity: p.quantity,
+        part: index + 1,
+        parts_count: p.parts.length,
+        grams_each: gramsEach,
+        grams: gramsEach * p.quantity,
+    })));
 
     res.json({
         order: { id: order.id, number: order.number, customer: order.customer },
         deducted: Number(usageCount) > 0,
-        grams,
-        products,
-        without_grams: products.filter((p) => p.grams_each === null).map((p) => p.name),
+        grams: parts.reduce((sum, p) => sum + p.grams, 0),
+        parts,
+        without_grams: products.filter((p) => !p.parts.length).map((p) => p.name),
         filaments,
     });
 });

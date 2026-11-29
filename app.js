@@ -97,6 +97,8 @@ let allProducts = [];
 let productsRequestId = 0;
 let newColorsField = null; // chips de cores do cadastro
 let editColorsField = null; // chips de cores da edição
+let newFilamentParts = null; // filamento por unidade (cadastro)
+let editFilamentParts = null; // filamento por unidade (edição)
 let escHandler = null;
 
 function escapeHtml(text = "") {
@@ -219,15 +221,87 @@ function createColorsField({ picker, input, addBtn, list }) {
     };
 }
 
-// Gramas de filamento por unidade: vazio = não cadastrado.
-function readFilamentGrams(input) {
-    const text = input.value.trim();
-    if (!text) return { grams: "" };
-    const grams = Number(text);
-    if (!Number.isInteger(grams) || grams < 1 || grams > 100000) {
-        return { error: "Filamento por unidade: informe um número inteiro de gramas (ou deixe vazio)." };
+/* ============================================================
+   Filamento por unidade: uma linha de gramas para cada filamento
+   (peça de duas cores = Filamento 1 + Filamento 2). Sem cor nem material.
+   ============================================================ */
+const MAX_FILAMENT_PARTS = 10;
+
+function createFilamentPartsField({ list, addBtn }) {
+    function renumber() {
+        const rows = [...list.querySelectorAll(".filament-part")];
+        rows.forEach((row, index) => {
+            const label = `Filamento ${index + 1}`;
+            row.querySelector(".filament-part-label").textContent = label;
+            row.querySelector("input").setAttribute("aria-label", `Gramas do ${label}`);
+            row.querySelector(".filament-part-remove").setAttribute("aria-label", `Remover ${label}`);
+            row.querySelector(".filament-part-remove").hidden = rows.length === 1;
+        });
+        addBtn.disabled = rows.length >= MAX_FILAMENT_PARTS;
     }
-    return { grams: String(grams) };
+
+    function addRow(grams = "") {
+        const row = document.createElement("div");
+        row.className = "filament-part";
+        row.innerHTML = `
+            <span class="filament-part-label"></span>
+            <div class="filament-part-input">
+                <input type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="Ex: 45">
+                <span>g</span>
+            </div>
+            <button type="button" class="filament-part-remove"><i data-lucide="x"></i></button>`;
+        row.querySelector("input").value = grams;
+        list.appendChild(row);
+        renumber();
+        lucide.createIcons();
+        return row;
+    }
+
+    addBtn.addEventListener("click", () => {
+        if (list.children.length < MAX_FILAMENT_PARTS) addRow().querySelector("input").focus();
+    });
+
+    list.addEventListener("click", (event) => {
+        const btn = event.target.closest(".filament-part-remove");
+        if (!btn) return;
+        btn.closest(".filament-part").remove();
+        renumber();
+    });
+
+    const field = {
+        // { parts: "[40,10]" } ou { error }. Linhas vazias são ignoradas.
+        get() {
+            const parts = [];
+            for (const input of list.querySelectorAll(".filament-part input")) {
+                const text = input.value.trim();
+                if (!text) continue;
+                const grams = Number(text);
+                if (!Number.isInteger(grams) || grams < 1 || grams > 100000) {
+                    return { error: "Filamento por unidade: informe um número inteiro de gramas em cada filamento (ou deixe vazio)." };
+                }
+                parts.push(grams);
+            }
+            return { parts: JSON.stringify(parts) };
+        },
+        set(parts) {
+            list.replaceChildren();
+            const values = Array.isArray(parts) && parts.length ? parts : [""];
+            values.forEach((grams) => addRow(grams));
+        },
+        reset() {
+            field.set([]);
+        },
+    };
+    field.reset();
+    return field;
+}
+
+// "40 g + 10 g (50 g no total)" ou "45 g"
+function formatFilamentParts(parts) {
+    if (!Array.isArray(parts) || !parts.length) return "";
+    if (parts.length === 1) return `${parts[0]} g`;
+    const total = parts.reduce((sum, g) => sum + g, 0);
+    return `${parts.map((g) => `${g} g`).join(" + ")} (${total} g no total)`;
 }
 
 /* ============================================================
@@ -493,8 +567,8 @@ function initProductForm() {
         event.preventDefault();
 
         const imageFile = document.querySelector("#product-image").files[0];
-        const { grams, error: gramsError } = readFilamentGrams(document.querySelector("#product-filament-grams"));
-        if (gramsError) return alert(gramsError);
+        const { parts, error: partsError } = newFilamentParts.get();
+        if (partsError) return alert(partsError);
 
         const formData = new FormData();
         formData.append("name", document.querySelector("#product-name").value.trim());
@@ -505,7 +579,7 @@ function initProductForm() {
         formData.append("material", document.querySelector("#product-material").value.trim());
         formData.append("makerworld_url", document.querySelector("#product-makerworld").value.trim());
         formData.append("colors", JSON.stringify(newColorsField.get()));
-        formData.append("filament_grams", grams);
+        formData.append("filament_parts", parts);
 
         if (imageFile) formData.append("image", imageFile);
 
@@ -523,6 +597,7 @@ function initProductForm() {
 
             productForm.reset();
             newColorsField.reset();
+            newFilamentParts.reset();
             document.getElementById("image-preview").hidden = true;
             document.getElementById("product-modal").hidden = true;
 
@@ -574,7 +649,7 @@ function initActionModals() {
         makerworld.value = produto.makerworld_url ?? "";
         imageInput.value = "";
         editColorsField.set(parseColors(produto.colors));
-        document.querySelector("#edit-filament-grams").value = produto.filament_grams ?? "";
+        editFilamentParts.set(produto.filament_parts);
 
         editModal.hidden = false;
     }
@@ -597,8 +672,9 @@ function initActionModals() {
         description.classList.toggle("is-empty", !produto.desc);
 
         const gramsBox = document.getElementById("product-detail-filaments");
-        gramsBox.textContent = produto.filament_grams ? `${produto.filament_grams} g` : "Não cadastrado.";
-        gramsBox.classList.toggle("is-empty", !produto.filament_grams);
+        const partsText = formatFilamentParts(produto.filament_parts);
+        gramsBox.textContent = partsText || "Não cadastrado.";
+        gramsBox.classList.toggle("is-empty", !partsText);
 
         const link = makerworldLinkHtml(produto.makerworld_url);
         const linkBox = document.getElementById("product-detail-makerworld");
@@ -658,8 +734,8 @@ function initActionModals() {
         const id = editModal.dataset.productId;
         if (!id) return;
 
-        const { grams, error: gramsError } = readFilamentGrams(document.querySelector("#edit-filament-grams"));
-        if (gramsError) return alert(gramsError);
+        const { parts, error: partsError } = editFilamentParts.get();
+        if (partsError) return alert(partsError);
 
         const formData = new FormData();
         formData.append("name", nameInput.value.trim());
@@ -670,7 +746,7 @@ function initActionModals() {
         formData.append("material", material.value.trim());
         formData.append("makerworld_url", makerworld.value.trim());
         formData.append("colors", JSON.stringify(editColorsField.get()));
-        formData.append("filament_grams", grams);
+        formData.append("filament_parts", parts);
 
         if (imageInput.files[0]) formData.append("image", imageInput.files[0]);
 
@@ -743,6 +819,16 @@ function initProductsPage() {
         input: document.getElementById("edit-color-input"),
         addBtn: document.getElementById("edit-add-color"),
         list: document.getElementById("edit-selected-colors"),
+    });
+
+    newFilamentParts = createFilamentPartsField({
+        list: document.getElementById("product-filament-parts"),
+        addBtn: document.getElementById("product-filament-add"),
+    });
+
+    editFilamentParts = createFilamentPartsField({
+        list: document.getElementById("edit-filament-parts"),
+        addBtn: document.getElementById("edit-filament-add"),
     });
 
     initImageUpload();

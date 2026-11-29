@@ -189,10 +189,12 @@ const productsTemplate = `
                     </div>
 
                     <div class="form-group">
-                        <label for="product-filament-grams">Filamento por unidade (g)</label>
-                        <input type="number" id="product-filament-grams" min="1" max="100000" step="1"
-                            inputmode="numeric" placeholder="Ex: 45">
-                        <small class="form-hint">Quantos gramas uma unidade gasta. Quando o pedido entra em Imprimindo, o painel pergunta de qual carretel descontar.</small>
+                        <span class="form-label" id="product-filament-label">Filamento por unidade</span>
+                        <div class="filament-parts" id="product-filament-parts" role="group" aria-labelledby="product-filament-label"></div>
+                        <button type="button" class="btn-cancel filament-parts-add" id="product-filament-add">
+                            <i data-lucide="plus"></i> Adicionar filamento
+                        </button>
+                        <small class="form-hint">Gramas que uma unidade gasta. Peça com mais de um filamento (ex: duas cores) tem uma linha para cada. Quando o pedido entra em Imprimindo, o painel pergunta de qual carretel sai cada um.</small>
                     </div>
 
                     <div class="form-group">
@@ -294,10 +296,12 @@ const productsTemplate = `
                     </div>
 
                     <div class="form-group">
-                        <label for="edit-filament-grams">Filamento por unidade (g)</label>
-                        <input type="number" id="edit-filament-grams" min="1" max="100000" step="1"
-                            inputmode="numeric" placeholder="Ex: 45">
-                        <small class="form-hint">Quantos gramas uma unidade gasta. Quando o pedido entra em Imprimindo, o painel pergunta de qual carretel descontar.</small>
+                        <span class="form-label" id="edit-filament-label">Filamento por unidade</span>
+                        <div class="filament-parts" id="edit-filament-parts" role="group" aria-labelledby="edit-filament-label"></div>
+                        <button type="button" class="btn-cancel filament-parts-add" id="edit-filament-add">
+                            <i data-lucide="plus"></i> Adicionar filamento
+                        </button>
+                        <small class="form-hint">Gramas que uma unidade gasta. Peça com mais de um filamento (ex: duas cores) tem uma linha para cada. Quando o pedido entra em Imprimindo, o painel pergunta de qual carretel sai cada um.</small>
                     </div>
 
                     <div class="form-group">
