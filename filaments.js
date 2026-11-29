@@ -12,6 +12,18 @@ const FILAMENTS_API_URL = "/api/filamentos";
 const FILAMENT_MATERIALS = ["PLA", "PLA+", "PETG", "ABS", "ASA", "TPU", "Nylon", "PC", "HIPS", "PVA"];
 const FILAMENT_DIAMETERS = [1.75, 2.85];
 
+// Peso do suporte (carretel vazio). No cadastro o peso é o da balança, com o
+// suporte; o sistema desconta isso e guarda só o filamento em peso_g.
+const FILAMENT_SPOOL_TARE_G = 163;
+
+// Peso da balança -> gramas de filamento (nunca negativo). null = valor inválido.
+function filamentNetWeight(scaleValue) {
+    const text = String(scaleValue ?? "").trim();
+    const gross = text === "" ? 1000 + FILAMENT_SPOOL_TARE_G : Number(text);
+    if (!Number.isFinite(gross) || gross < 0) return null;
+    return Math.max(0, Math.round(gross) - FILAMENT_SPOOL_TARE_G);
+}
+
 // Nomes de cor em português -> cor da bolinha (o campo "cor" é texto livre)
 const FILAMENT_COLOR_NAMES = {
     preto: "#111111", branco: "#FAFAFA", cinza: "#8A8F98", prata: "#C0C4CA",
@@ -442,9 +454,10 @@ function filamentModalsHtml() {
                     </div>
 
                     <div class="form-group">
-                        <label for="filament-weight">Peso atual (g)</label>
-                        <input type="number" id="filament-weight" min="0" step="1" value="1000">
-                        <small class="filament-hint">Quanto ainda resta no carretel.</small>
+                        <label for="filament-weight">Peso na balança (g)</label>
+                        <input type="number" id="filament-weight" min="0" step="1" value="${1000 + FILAMENT_SPOOL_TARE_G}"
+                            aria-describedby="filament-weight-hint">
+                        <small class="filament-hint" id="filament-weight-hint" aria-live="polite"></small>
                     </div>
 
                     <div class="form-group">
@@ -551,6 +564,16 @@ function createFilamentModals({ onSaved, onDeleted }) {
         syncColorPreview();
     });
 
+    // Mostra quanto de filamento sobra depois de tirar o suporte
+    function syncNetWeight() {
+        const hint = field("filament-weight-hint");
+        const net = filamentNetWeight(field("filament-weight").value);
+        hint.textContent = net === null
+            ? "Informe o peso que aparece na balança."
+            : `Filamento: ${net} g (já sem os ${FILAMENT_SPOOL_TARE_G} g do suporte).`;
+    }
+    field("filament-weight").addEventListener("input", syncNetWeight);
+
     function openForm(filament = null, { duplicate = false } = {}) {
         editingId = filament && !duplicate ? filament.id : null;
         form.reset();
@@ -563,7 +586,7 @@ function createFilamentModals({ onSaved, onDeleted }) {
             : "Cadastre um carretel no estoque.";
 
         field("filament-diameter").value = "1.75";
-        field("filament-weight").value = "1000";
+        field("filament-weight").value = String(1000 + FILAMENT_SPOOL_TARE_G);
         field("filament-initial-weight").value = "1000";
 
         if (filament) {
@@ -571,7 +594,8 @@ function createFilamentModals({ onSaved, onDeleted }) {
             field("filament-material").value = filament.material || "";
             colorInput.value = filament.cor || "";
             field("filament-diameter").value = filamentNumber(filament.diametro_mm) ?? 1.75;
-            field("filament-weight").value = filamentNumber(filament.peso_g) ?? 1000;
+            // O campo é o peso na balança: filamento guardado + suporte
+            field("filament-weight").value = (filamentNumber(filament.peso_g) ?? 1000) + FILAMENT_SPOOL_TARE_G;
             field("filament-initial-weight").value = filamentNumber(filament.peso_inicial_g) ?? Math.max(1000, filamentNumber(filament.peso_g) ?? 0);
             field("filament-price").value = filamentNumber(filament.preco) == null ? "" : Number(filament.preco).toFixed(2);
             field("filament-date").value = duplicate ? "" : filamentDateValue(filament.data_compra);
@@ -581,6 +605,7 @@ function createFilamentModals({ onSaved, onDeleted }) {
         const swatch = filamentSwatch(colorInput.value);
         if (swatch && swatch.startsWith("#") && swatch.length === 7) colorPicker.value = swatch;
         syncColorPreview();
+        syncNetWeight();
 
         modal.hidden = false;
         field("filament-brand").focus();
@@ -596,7 +621,8 @@ function createFilamentModals({ onSaved, onDeleted }) {
             material: field("filament-material").value.trim(),
             cor: colorInput.value.trim(),
             diametro_mm: Number(field("filament-diameter").value) || 1.75,
-            peso_g: field("filament-weight").value === "" ? 1000 : Number(field("filament-weight").value),
+            // Peso da balança menos o suporte
+            peso_g: filamentNetWeight(field("filament-weight").value),
             peso_inicial_g: field("filament-initial-weight").value === "" ? undefined : Number(field("filament-initial-weight").value),
             preco: priceValue === "" ? null : Number(Number(priceValue).toFixed(2)),
             data_compra: field("filament-date").value || null,
@@ -607,8 +633,8 @@ function createFilamentModals({ onSaved, onDeleted }) {
             alert("Preencha marca, material e cor.");
             return;
         }
-        if (!(data.peso_g >= 0)) {
-            alert("Informe um peso válido.");
+        if (data.peso_g === null) {
+            alert("Informe o peso na balança.");
             return;
         }
         if (data.peso_inicial_g !== undefined && !(data.peso_inicial_g >= 1)) {
@@ -616,7 +642,7 @@ function createFilamentModals({ onSaved, onDeleted }) {
             return;
         }
         if (data.peso_inicial_g !== undefined && data.peso_g > data.peso_inicial_g) {
-            alert("O peso atual não pode ser maior que o peso inicial.");
+            alert(`O filamento (${data.peso_g} g, já sem os ${FILAMENT_SPOOL_TARE_G} g do suporte) não pode ser maior que o peso inicial.`);
             return;
         }
         if (data.preco !== null && !(data.preco >= 0)) {
