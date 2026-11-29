@@ -1,14 +1,15 @@
 /* ============================================================
-   Visão geral: resumo do financeiro, da produção e dos prazos
+   Visão geral: um resumo simples do mês, dos pedidos e do lucro.
+   Pensada para leitura fácil: poucos blocos, letras grandes e
+   frases curtas, com o que precisa de atenção logo no começo.
    Depende de: pages.js (content, removeClasses, showSkeleton, skeletonLine),
    orders.js (ORDER_STATUSES, parseDeadline, formatOrderNumber) e
    finance.js (formatMoney, animateNumber, localISODate, formatFinanceDate)
    ============================================================ */
 
 const overviewMonthLabel = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" });
+const overviewMonthName = new Intl.DateTimeFormat("pt-BR", { month: "long" });
 const overviewShortMonth = new Intl.DateTimeFormat("pt-BR", { month: "short" });
-const overviewPercent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 });
-
 const overviewTodayLabel = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long" });
 const overviewCompact = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", notation: "compact", maximumFractionDigits: 1 });
 
@@ -30,75 +31,60 @@ function overviewPage() {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const months = getOverviewMonths(today);
-    const monthCaption = overviewMonthLabel.format(months.at(-1).date);
+    const monthName = overviewMonthName.format(today);
 
     const metrics = [
-        ["profit", "Lucro do mês", "wallet", monthCaption, "finance-profit-card"],
-        ["income", "Receitas do mês", "trending-up", monthCaption, "finance-income-card"],
-        ["open", "Pedidos em aberto", "clipboard-list", "Em todas as etapas ativas", ""],
-        ["late", "Pedidos atrasados", "alarm-clock", "Em aberto com prazo vencido", "overview-late-card"],
+        ["profit", `Lucro de ${monthName}`, "wallet", "Receitas menos despesas"],
+        ["open", "Pedidos em andamento", "clipboard-list", "Ainda não concluídos"],
+        ["late", "Pedidos atrasados", "alarm-clock", "Com o prazo já vencido"],
     ];
 
     content.innerHTML = `
 <div class="overview">
 <header class="page-header overview-header">
     <div>
-        <span class="overview-greeting">${overviewGreeting()}</span>
-        <h1>Visão geral</h1>
-        <p>Acompanhe as finanças, a produção e os prazos da V3D.</p>
+        <h1>${overviewGreeting()}</h1>
+        <p class="overview-today">Hoje é ${overviewTodayLabel.format(today)}.</p>
     </div>
-    <span class="overview-today">
-        <i data-lucide="calendar-days"></i>
-        ${overviewTodayLabel.format(today)}
-    </span>
 </header>
 
-<!-- Indicadores -->
-<section class="stats-grid overview-stats" aria-label="Indicadores">
-    ${metrics.map(([id, label, icon, caption, modifier]) => `
-    <div class="stat-card ${modifier}" data-metric-card="${id}">
-        <div class="stat-info">
-            <span>${label}</span>
-            <h2 data-metric="${id}">${skeletonLine("skeleton-metric")}</h2>
-            <small class="overview-stat-caption" data-caption="${id}">${caption}</small>
+<!-- Números principais -->
+<section class="stats-grid overview-stats" aria-label="Resumo">
+    ${metrics.map(([id, label, icon, caption]) => `
+    <div class="stat-card overview-stat" data-metric-card="${id}">
+        <div class="overview-stat-top">
+            <span class="overview-stat-icon"><i data-lucide="${icon}"></i></span>
+            <span class="overview-stat-label">${label}</span>
         </div>
-        <div class="stat-icon"><i data-lucide="${icon}"></i></div>
+        <strong class="overview-stat-value" data-metric="${id}">${skeletonLine("skeleton-metric")}</strong>
+        <small class="overview-stat-caption" data-caption="${id}">${caption}</small>
     </div>`).join("")}
 </section>
 
-<div class="overview-charts">
-    <!-- Lucro dos últimos meses -->
-    <section class="products-section" aria-labelledby="overview-profit-title">
-        <div class="section-header">
-            <h2 id="overview-profit-title">Evolução do lucro</h2>
-            <p>Receitas menos despesas nos últimos seis meses.</p>
-        </div>
-        <div data-overview="finance" aria-live="polite"></div>
-    </section>
-
-    <!-- Produção -->
-    <section class="products-section" aria-labelledby="overview-efficiency-title">
-        <div class="section-header">
-            <h2 id="overview-efficiency-title">Eficiência da produção</h2>
-            <p>Proporção de pedidos concluídos entre todos os pedidos cadastrados.</p>
-        </div>
-        <div data-overview="production" aria-live="polite"></div>
-    </section>
-</div>
-
-<!-- Prazos -->
-<section class="products-section" aria-labelledby="overview-urgent-title">
-    <div class="section-header overview-section-header">
+<!-- O que precisa de atenção -->
+<section class="products-section overview-section" aria-labelledby="overview-urgent-title">
+    <div class="overview-section-header">
         <div>
-            <h2 id="overview-urgent-title">Pedidos urgentes</h2>
-            <p>Pedidos em aberto com prazo vencido ou até os próximos 7 dias.</p>
+            <h2 id="overview-urgent-title">Precisam de atenção</h2>
+            <p>Pedidos atrasados ou que vencem nos próximos 7 dias.</p>
         </div>
-        <button type="button" class="btn-cancel" data-open-orders>
-            <i data-lucide="clipboard-list"></i>
+        <button type="button" class="btn-cancel overview-button" data-open-orders>
             Ver todos os pedidos
+            <i data-lucide="arrow-right"></i>
         </button>
     </div>
     <div data-overview="urgent" aria-live="polite"></div>
+</section>
+
+<!-- Lucro dos últimos meses -->
+<section class="products-section overview-section" aria-labelledby="overview-profit-title">
+    <div class="overview-section-header">
+        <div>
+            <h2 id="overview-profit-title">Lucro dos últimos 6 meses</h2>
+            <p>Quanto sobrou em cada mês, depois de pagar as despesas.</p>
+        </div>
+    </div>
+    <div data-overview="finance" aria-live="polite"></div>
 </section>
 </div>`;
 
@@ -106,16 +92,15 @@ function overviewPage() {
     page.querySelector("[data-open-orders]").addEventListener("click", () => ordersPage());
     page.querySelectorAll("[data-metric]").forEach((metric) => metric.setAttribute("aria-busy", "true"));
     showSkeleton(page.querySelector('[data-overview="finance"]'), overviewChartSkeleton());
-    showSkeleton(page.querySelector('[data-overview="production"]'), overviewProductionSkeleton());
-    showSkeleton(page.querySelector('[data-overview="urgent"]'), financeTableSkeleton(3));
+    showSkeleton(page.querySelector('[data-overview="urgent"]'), overviewListSkeleton());
     lucide.createIcons();
 
     const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0);
     const query = new URLSearchParams({ from: months[0].key + "-01", to: localISODate(lastDay) });
-    loadOverviewSection(page, ["finance"], ["profit", "income"], `${FINANCE_API_URL}?${query}`,
+    loadOverviewSection(page, ["finance"], ["profit"], `${FINANCE_API_URL}?${query}`,
         "Não foi possível carregar o financeiro.",
         ({ entries }) => renderOverviewFinance(page, months, entries || []));
-    loadOverviewSection(page, ["production", "urgent"], ["open", "late"], ORDERS_API_URL,
+    loadOverviewSection(page, ["urgent"], ["open", "late"], ORDERS_API_URL,
         "Não foi possível carregar os pedidos.",
         (orders) => renderOverviewOrders(page, orders, today));
 }
@@ -135,7 +120,7 @@ async function loadOverviewSection(page, regionNames, metricNames, url, errorMes
         console.error(errorMessage, error);
         if (page.isConnected) {
             regions.forEach((region) => {
-                region.innerHTML = `<p class="products-empty" role="alert">${errorMessage}</p>`;
+                region.innerHTML = `<p class="products-empty overview-empty" role="alert">${errorMessage}</p>`;
             });
             metrics.forEach((metric) => { metric.textContent = "—"; });
         }
@@ -155,11 +140,11 @@ function overviewChartSkeleton() {
         </div>`).join("")}</div>`;
 }
 
-function overviewProductionSkeleton() {
-    return `<div class="overview-production" aria-hidden="true">
-        <div class="overview-completion"><span class="overview-ring skeleton"></span></div>
-        <div class="overview-stages">${Array.from({ length: 4 }, () => skeletonLine()).join("")}</div>
-    </div>`;
+function overviewListSkeleton() {
+    return `<ul class="overview-list" aria-hidden="true">${Array.from({ length: 3 }, () => `
+        <li class="overview-item">
+            <div class="overview-item-info">${skeletonLine("skeleton-medium")}${skeletonLine("skeleton-short")}</div>
+        </li>`).join("")}</ul>`;
 }
 
 /* ---------- Financeiro ---------- */
@@ -182,21 +167,15 @@ function renderOverviewFinance(page, months, entries) {
     }
 
     const profits = months.map(({ income, expense }) => (income - expense) / 100);
-    const current = months.at(-1);
-    const previous = months.at(-2);
     const currentProfit = profits.at(-1);
     animateNumber(page.querySelector('[data-metric="profit"]'), currentProfit);
-    animateNumber(page.querySelector('[data-metric="income"]'), current.income / 100);
     page.querySelector('[data-metric-card="profit"]').classList.toggle("is-negative", currentProfit < 0);
-
-    const previousName = overviewShortMonth.format(previous.date).replace(".", "");
-    renderOverviewTrend(page, "profit", currentProfit - profits.at(-2), previousName);
-    renderOverviewTrend(page, "income", (current.income - previous.income) / 100, previousName);
+    renderOverviewTrend(page, currentProfit - profits.at(-2), overviewMonthName.format(months.at(-2).date));
 
     const chart = page.querySelector('[data-overview="finance"]');
     chart.removeAttribute("aria-busy");
     if (!entries.length) {
-        chart.innerHTML = '<p class="products-empty">Nenhum lançamento nos últimos seis meses.</p>';
+        chart.innerHTML = '<p class="products-empty overview-empty">Nenhum lançamento nos últimos seis meses.</p>';
         return;
     }
 
@@ -214,152 +193,100 @@ function renderOverviewFinance(page, months, entries) {
                 const size = Math.abs(profit) / range * 100;
                 const position = profit < 0 ? zero - size : zero;
                 const isCurrent = index === months.length - 1;
-                return `<div class="overview-col${isCurrent ? " is-current" : ""}" role="listitem" tabindex="0" style="--i: ${index}"
+                return `<div class="overview-col${isCurrent ? " is-current" : ""}" role="listitem" style="--i: ${index}"
                         aria-label="${overviewMonthLabel.format(date)}: lucro ${formatMoney(profit)}, receitas ${formatMoney(income / 100)}, despesas ${formatMoney(expense / 100)}">
-                    <span class="overview-col-value${profit < 0 ? " is-loss" : ""}" data-profit="${profit}" aria-hidden="true">${formatOverviewCompact(0)}</span>
+                    <span class="overview-col-value${profit < 0 ? " is-loss" : ""}" aria-hidden="true">${formatOverviewCompact(profit)}</span>
                     <span class="overview-col-plot" aria-hidden="true">
                         <span class="overview-col-bar${profit < 0 ? " is-loss" : ""}" style="bottom: ${position}%; height: ${size}%"></span>
                     </span>
-                    <time class="overview-col-month" datetime="${key}" aria-hidden="true">${formatMonth(date)}</time>
-                    <span class="overview-tooltip" aria-hidden="true">
-                        <strong>${overviewMonthLabel.format(date)}</strong>
-                        <span>Receitas <b>${formatMoney(income / 100)}</b></span>
-                        <span>Despesas <b>${formatMoney(expense / 100)}</b></span>
-                        <span class="overview-tooltip-total">Lucro <b>${formatMoney(profit)}</b></span>
-                    </span>
+                    <time class="overview-col-month" datetime="${key}" aria-hidden="true">${isCurrent ? "Este mês" : formatMonth(date)}</time>
                 </div>`;
             }).join("")}
         </div>`;
-
-    chart.querySelectorAll("[data-profit]").forEach((value) => animateNumber(value, Number(value.dataset.profit),
-        (element, amount) => { element.textContent = formatOverviewCompact(amount); }));
 }
 
-// Valores curtos em cima das colunas ("R$ 1,2 mil"); o valor completo fica no detalhe
+// Valores curtos em cima das colunas ("R$ 1,2 mil"). Espaços comuns no lugar
+// dos inquebráveis do Intl, para o texto poder quebrar linha no celular.
 function formatOverviewCompact(value) {
-    return Math.abs(value) < 1000 ? formatMoney(Math.round(value)).replace(/,00$/, "") : overviewCompact.format(value);
+    const text = Math.abs(value) < 1000 ? formatMoney(Math.round(value)).replace(/,00$/, "") : overviewCompact.format(value);
+    return text.replace(/ /g, " ");
 }
 
-// "+R$ 120,00 vs. out", embaixo do card
-function renderOverviewTrend(page, name, difference, previousName) {
-    const caption = page.querySelector(`[data-caption="${name}"]`);
+// "R$ 120,00 a mais que em outubro", embaixo do lucro
+function renderOverviewTrend(page, difference, previousName) {
+    const caption = page.querySelector('[data-caption="profit"]');
     const cents = Math.round(difference * 100);
     const state = cents > 0 ? "up" : cents < 0 ? "down" : "flat";
-    const icon = { up: "trending-up", down: "trending-down", flat: "minus" }[state];
-    const text = state === "flat"
-        ? `Igual a ${previousName}`
-        : `${state === "up" ? "+" : "−"}${formatMoney(Math.abs(cents) / 100)} vs. ${previousName}`;
-
-    caption.innerHTML = `<span class="overview-trend" data-trend="${state}"><i data-lucide="${icon}"></i>${text}</span>`;
-    lucide.createIcons();
+    caption.dataset.trend = state;
+    caption.textContent = state === "flat"
+        ? `O mesmo que em ${previousName}`
+        : `${formatMoney(Math.abs(cents) / 100)} a ${state === "up" ? "mais" : "menos"} que em ${previousName}`;
 }
 
 /* ---------- Pedidos ---------- */
 
 function getOverviewOrderSummary(orders, today) {
-    const stages = ORDER_STATUSES.map((status) => ({ ...status, count: 0 }));
-    const byStatus = new Map(stages.map((stage) => [stage.value, stage]));
+    const stageLabels = new Map(ORDER_STATUSES.map((status) => [status.value, status.label]));
     const limit = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7);
     const urgent = [];
     let late = 0;
+    let open = 0;
 
     for (const order of orders) {
-        const stage = byStatus.get(order.status);
-        if (stage) stage.count++;
         if (order.status === "concluido") continue;
+        open++;
 
         const deadline = parseDeadline(order.deadline);
         if (!deadline || deadline > limit) continue;
         if (deadline < today) late++;
-        urgent.push({ order, deadline, stage: stage?.label || "Etapa não informada" });
+        urgent.push({ order, deadline, stage: stageLabels.get(order.status) || "Etapa não informada" });
     }
 
     urgent.sort((a, b) => a.deadline - b.deadline || a.order.number - b.order.number);
-    const completed = byStatus.get("concluido").count;
-    return { stages, urgent, late, open: orders.length - completed, completed };
+    return { urgent, late, open };
 }
 
 function overviewDueLabel(deadline, today) {
     const days = Math.round((deadline - today) / 86400000);
     if (days < 0) return { label: days === -1 ? "Atrasado 1 dia" : `Atrasado ${-days} dias`, state: "late" };
     if (days === 0) return { label: "Vence hoje", state: "today" };
-    return { label: days === 1 ? "Vence amanhã" : `Em ${days} dias`, state: "soon" };
+    return { label: days === 1 ? "Vence amanhã" : `Vence em ${days} dias`, state: "soon" };
 }
 
 function renderOverviewOrders(page, orders, today) {
-    const { stages, urgent, late, open, completed } = getOverviewOrderSummary(orders, today);
+    const { urgent, late, open } = getOverviewOrderSummary(orders, today);
     animateNumber(page.querySelector('[data-metric="open"]'), open, renderOverviewCount);
     animateNumber(page.querySelector('[data-metric="late"]'), late, renderOverviewCount);
     page.querySelector('[data-metric-card="late"]').classList.toggle("is-negative", late > 0);
-
-    const production = page.querySelector('[data-overview="production"]');
-    production.removeAttribute("aria-busy");
-    const completion = orders.length ? completed / orders.length : 0;
-    production.innerHTML = orders.length ? `
-        <div class="overview-production">
-            <div class="overview-completion">
-                <div class="overview-ring" style="--completion: 0%">
-                    <strong>${overviewPercent.format(0)}</strong>
-                </div>
-                <span>${completed} de ${orders.length} ${orders.length === 1 ? "concluído" : "concluídos"}</span>
-            </div>
-            <ul class="overview-stages" aria-label="Pedidos por etapa">
-                ${stages.map(({ value, label, count }, index) => `
-                    <li style="--i: ${index}">
-                        <span class="overview-stage-dot" data-stage="${value}" aria-hidden="true"></span>
-                        <span>${label}</span>
-                        <strong data-stage-count="${count}">0</strong>
-                        <span class="overview-stage-track" aria-hidden="true">
-                            <span class="overview-stage-bar" data-stage="${value}" style="width: ${count / orders.length * 100}%"></span>
-                        </span>
-                    </li>`).join("")}
-            </ul>
-        </div>` : '<p class="products-empty">Nenhum pedido cadastrado.</p>';
-
-    const ring = production.querySelector(".overview-ring");
-    if (ring) {
-        const label = ring.querySelector("strong");
-        animateNumber(ring, completion, (element, value) => {
-            element.style.setProperty("--completion", `${value * 100}%`);
-            label.textContent = overviewPercent.format(value);
-        });
-    }
-    production.querySelectorAll("[data-stage-count]").forEach((count) =>
-        animateNumber(count, Number(count.dataset.stageCount), renderOverviewCount));
+    page.querySelector('[data-caption="late"]').textContent = late > 0 ? "Com o prazo já vencido" : "Tudo dentro do prazo";
 
     const urgentRegion = page.querySelector('[data-overview="urgent"]');
     urgentRegion.removeAttribute("aria-busy");
     if (!urgent.length) {
-        urgentRegion.innerHTML = '<p class="products-empty">Nenhum pedido urgente no momento.</p>';
+        urgentRegion.innerHTML = `
+            <p class="overview-all-good">
+                <i data-lucide="circle-check"></i>
+                Tudo em dia! Nenhum pedido atrasado ou vencendo esta semana.
+            </p>`;
+        lucide.createIcons();
         return;
     }
 
     const visibleOrders = urgent.slice(0, 5);
+    const hidden = urgent.length - visibleOrders.length;
     urgentRegion.innerHTML = `
-        <div class="table-wrapper">
-            <table class="products-table table-cards overview-urgent-table">
-                <thead>
-                    <tr>
-                        <th>Pedido</th>
-                        <th>Cliente</th>
-                        <th>Etapa</th>
-                        <th>Prazo</th>
-                        <th>Situação</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${visibleOrders.map(({ order, deadline, stage }, index) => {
-                        const due = overviewDueLabel(deadline, today);
-                        return `<tr style="--i: ${index}">
-                            <td data-label="Pedido">${escapeHtml(formatOrderNumber(order.number))}</td>
-                            <td class="cell-title">${escapeHtml(order.customer)}</td>
-                            <td data-label="Etapa">${escapeHtml(stage)}</td>
-                            <td data-label="Prazo"><time datetime="${localISODate(deadline)}">${formatFinanceDate(localISODate(deadline))}</time></td>
-                            <td data-label="Situação"><span class="overview-due" data-state="${due.state}">${due.label}</span></td>
-                        </tr>`;
-                    }).join("")}
-                </tbody>
-            </table>
-        </div>
-        ${urgent.length > visibleOrders.length ? `<p class="receivables-count">Mostrando ${visibleOrders.length} de ${urgent.length} pedidos urgentes.</p>` : ""}`;
+        <ul class="overview-list">
+            ${visibleOrders.map(({ order, deadline, stage }, index) => {
+                const due = overviewDueLabel(deadline, today);
+                return `<li class="overview-item" style="--i: ${index}">
+                    <div class="overview-item-info">
+                        <strong>${escapeHtml(order.customer)}</strong>
+                        <span>Pedido ${escapeHtml(formatOrderNumber(order.number))} · ${escapeHtml(stage)} · prazo
+                            <time datetime="${localISODate(deadline)}">${formatFinanceDate(localISODate(deadline))}</time></span>
+                    </div>
+                    <span class="overview-due" data-state="${due.state}">${due.label}</span>
+                </li>`;
+            }).join("")}
+        </ul>
+        ${hidden > 0 ? `<p class="overview-more">E mais ${hidden} ${hidden === 1 ? "pedido" : "pedidos"} em “Ver todos os pedidos”.</p>` : ""}`;
 }

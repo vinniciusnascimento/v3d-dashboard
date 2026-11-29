@@ -2402,130 +2402,207 @@ a.spec-chip:hover {
 
 /* ============================================================
    Visão geral
-   Usa os mesmos blocos das outras páginas (stat-card, products-section,
-   section-header, products-table); aqui só o que é próprio dela.
+   Layout enxuto e de leitura fácil: letras maiores, poucos blocos,
+   valores sempre visíveis (nada escondido atrás do mouse).
+   Reaproveita stat-card e products-section das outras páginas.
    ============================================================ */
 
-/* Quatro indicadores em vez de três */
-.overview-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.overview { font-size: 15px; }
+
+/* Cabeçalho: saudação e data de hoje */
+.overview-header h1 { font-size: 28px; }
+
+.overview .page-header p.overview-today {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.overview-today::first-letter { text-transform: uppercase; }
+
+/* Números principais */
+.overview-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.overview-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 20px;
+}
+
+.overview-stat-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.overview-stat-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+.overview-stat-icon svg { width: 18px; height: 18px; }
+
+.overview-stat-label {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.overview-stat-value {
+  font: 600 30px/1.15 "Outfit", sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
 
 .overview-stat-caption {
-  display: block;
-  margin-top: 6px;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 
-/* Pedidos atrasados: vermelho, como o lucro negativo do Financeiro */
-.overview-late-card.is-negative .stat-icon {
-  background: #FEE2E2;
-  color: #B91C1C;
-}
-.overview-late-card.is-negative h2 { color: #B91C1C; }
-[data-theme="dark"] .overview-late-card.is-negative .stat-icon {
-  background: #450A0A;
-  color: #FCA5A5;
-}
-[data-theme="dark"] .overview-late-card.is-negative h2 { color: #FCA5A5; }
+.overview-stat-caption[data-trend="up"]   { color: var(--primary); font-weight: 600; }
+.overview-stat-caption[data-trend="down"] { color: #B91C1C; font-weight: 600; }
+[data-theme="dark"] .overview-stat-caption[data-trend="down"] { color: #FCA5A5; }
 
-.overview-charts {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: 14px;
-  margin-bottom: 14px;
-}
+/* Lucro negativo e pedidos atrasados: vermelho */
+.overview-stat.is-negative .overview-stat-icon { background: #FEE2E2; color: #B91C1C; }
+.overview-stat.is-negative .overview-stat-value { color: #B91C1C; }
+[data-theme="dark"] .overview-stat.is-negative .overview-stat-icon { background: #450A0A; color: #FCA5A5; }
+[data-theme="dark"] .overview-stat.is-negative .overview-stat-value { color: #FCA5A5; }
 
-.overview-charts .products-section { margin-bottom: 0; }
+/* Seções */
+.overview-section { padding: 24px; margin-bottom: 16px; }
 
 .overview-section-header {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
+  margin-bottom: 16px;
 }
 
-.overview-section-header .btn-cancel {
+.overview-section-header h2 { font-size: 19px; font-weight: 600; }
+
+.overview-section-header p {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.overview-button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  white-space: nowrap;
-}
-
-.overview-section-header .btn-cancel svg { width: 16px; height: 16px; }
-
-/* Cabeçalho: saudação e data de hoje */
-.overview-greeting {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--primary);
-  font-size: 13px;
+  min-height: 42px;
+  padding: 10px 16px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.overview-today {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 14px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text-muted);
-  font-size: 13px;
   white-space: nowrap;
 }
 
-.overview-today::first-letter { text-transform: uppercase; }
-.overview-today svg { width: 16px; height: 16px; color: var(--primary); }
+.overview-button svg { width: 16px; height: 16px; }
+.overview-button:hover { border-color: var(--primary); }
 
-/* Comparação com o mês anterior, embaixo do valor */
-.overview-trend {
-  display: inline-flex;
+.overview-empty { padding: 28px 0; font-size: 15px; }
+
+/* Pedidos que precisam de atenção */
+.overview-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+
+.overview-item {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  animation: fadeIn 0.4s ease-out backwards;
+  animation-delay: calc(var(--i, 0) * 50ms + 0.1s);
+}
+
+.overview-item-info {
+  display: grid;
+  flex: 1 1 260px;
+  gap: 4px;
+  min-width: 0;
+}
+
+.overview-item-info strong { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.overview-item-info span { color: var(--text-muted); font-size: 14px; }
+
+.overview-due {
+  --due-color: var(--primary);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--due-color) 12%, transparent);
+  color: var(--due-color);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.overview-due[data-state="late"]  { --due-color: #B91C1C; }
+.overview-due[data-state="today"] { --due-color: #B45309; }
+[data-theme="dark"] .overview-due[data-state="late"]  { --due-color: #FCA5A5; }
+[data-theme="dark"] .overview-due[data-state="today"] { --due-color: #FBBF24; }
+
+.overview-more {
+  margin-top: 12px;
   color: var(--text-muted);
+  font-size: 14px;
 }
 
-.overview-trend svg {
-  flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
+.overview-all-good {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--primary-light);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
 }
 
-.overview-trend[data-trend="up"] svg   { color: var(--primary); }
-.overview-trend[data-trend="down"] svg { color: #B91C1C; }
-[data-theme="dark"] .overview-trend[data-trend="down"] svg { color: #FCA5A5; }
+.overview-all-good svg { flex-shrink: 0; width: 22px; height: 22px; color: var(--primary); }
 
-/* Ícones dos cards crescem um pouco ao passar o mouse */
-.overview-stats .stat-card { transition: border-color 0.2s ease, transform 0.2s ease; }
-.overview-stats .stat-card:hover { border-color: var(--primary); transform: translateY(-2px); }
-
-/* Gráfico de lucro: uma coluna por mês */
+/* Gráfico de lucro: uma coluna por mês, com o valor sempre escrito em cima */
 .overview-columns {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 10px;
-  padding-top: 4px;
+  gap: 14px;
 }
 
 .overview-col {
-  position: relative;
   display: grid;
-  grid-template-rows: auto 180px auto;
+  grid-template-rows: auto 170px auto;
   justify-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  border-radius: 10px;
-  outline: none;
 }
 
 .overview-col-value {
   width: 100%;
   overflow: hidden;
-  color: var(--text-muted);
-  font-size: 12px;
+  color: var(--text);
+  font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -2533,287 +2610,139 @@ a.spec-chip:hover {
   white-space: nowrap;
 }
 
-.overview-col.is-current .overview-col-value { color: var(--text); }
+.overview-col-value.is-loss { color: #B91C1C; }
+[data-theme="dark"] .overview-col-value.is-loss { color: #FCA5A5; }
 
 .overview-col-plot {
   position: relative;
   width: 100%;
-  height: 180px;
-  border-radius: 10px;
-  /* Fundo bem leve nos dois temas (o --background ficava pesado no escuro) */
-  background: color-mix(in srgb, var(--text) 4%, transparent);
-  transition: background-color 0.2s ease;
+  height: 170px;
+  border-bottom: 2px solid var(--border);
 }
 
 /* Linha do zero quando algum mês deu prejuízo */
+.has-loss .overview-col-plot { border-bottom: none; }
 .has-loss .overview-col-plot::after {
   position: absolute;
   right: 0;
   bottom: var(--zero);
   left: 0;
-  height: 1px;
-  background: var(--text-muted);
-  opacity: 0.5;
+  height: 2px;
+  background: var(--border);
   content: "";
 }
 
 .overview-col-bar {
   position: absolute;
   left: 50%;
-  width: min(44px, 60%);
-  min-height: 2px;
-  border-radius: 6px 6px 2px 2px;
-  background: var(--primary);
-  opacity: 0.45;
+  width: min(56px, 70%);
+  min-height: 3px;
+  border-radius: 8px 8px 0 0;
+  background: color-mix(in srgb, var(--primary) 55%, transparent);
   transform: translateX(-50%);
   transform-origin: bottom;
-  transition: opacity 0.2s ease;
   animation: overviewColumnGrow 0.9s cubic-bezier(0.16, 1, 0.3, 1) backwards;
   animation-delay: calc(var(--i, 0) * 70ms + 0.1s);
 }
 
-.overview-col-bar.skeleton { opacity: 1; animation: skeleton-shimmer 1.6s ease-in-out infinite; }
+.overview-col.is-current .overview-col-bar { background: var(--primary); }
+.overview-col-bar.skeleton { animation: skeleton-shimmer 1.6s ease-in-out infinite; }
 
 .overview-col-bar.is-loss {
-  border-radius: 2px 2px 6px 6px;
+  border-radius: 0 0 8px 8px;
   background: #B91C1C;
   transform-origin: top;
 }
 
 [data-theme="dark"] .overview-col-bar.is-loss { background: #FCA5A5; }
 
-.overview-col.is-current .overview-col-bar,
-.overview-col:hover .overview-col-bar,
-.overview-col:focus-visible .overview-col-bar { opacity: 1; }
-
-.overview-col:hover .overview-col-plot,
-.overview-col:focus-visible .overview-col-plot { background: var(--primary-light); }
-
-.overview-col:focus-visible .overview-col-plot { outline: 2px solid var(--primary); outline-offset: 2px; }
-
 .overview-col-month {
   width: 100%;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 14px;
   text-align: center;
   text-transform: capitalize;
 }
 
-.overview-col.is-current .overview-col-month { color: var(--text); font-weight: 600; }
+.overview-col.is-current .overview-col-month { color: var(--text); font-weight: 700; text-transform: none; }
 
 @keyframes overviewColumnGrow {
   from { transform: translateX(-50%) scaleY(0); }
   to   { transform: translateX(-50%) scaleY(1); }
 }
 
-/* Detalhe do mês ao passar o mouse (ou focar com o teclado) */
-.overview-tooltip {
-  position: absolute;
-  top: 28px;
-  left: 50%;
-  z-index: 5;
-  display: grid;
-  gap: 4px;
-  min-width: 190px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  box-shadow: 0 10px 30px rgba(16, 18, 16, 0.14);
-  color: var(--text-muted);
-  font-size: 12px;
-  opacity: 0;
-  pointer-events: none;
-  transform: translate(-50%, 6px);
-  transition: opacity 0.15s ease, transform 0.15s ease;
-}
-
-.overview-col:first-child .overview-tooltip { left: 0; transform: translate(0, 6px); }
-.overview-col:last-child .overview-tooltip { right: 0; left: auto; transform: translate(0, 6px); }
-
-.overview-col:hover .overview-tooltip,
-.overview-col:focus-visible .overview-tooltip { opacity: 1; transform: translate(-50%, 0); }
-
-.overview-col:first-child:hover .overview-tooltip,
-.overview-col:first-child:focus-visible .overview-tooltip,
-.overview-col:last-child:hover .overview-tooltip,
-.overview-col:last-child:focus-visible .overview-tooltip { transform: translate(0, 0); }
-
-.overview-tooltip strong {
-  margin-bottom: 2px;
-  color: var(--text);
-  font-size: 13px;
-}
-
-.overview-tooltip strong::first-letter { text-transform: uppercase; }
-
-.overview-tooltip span {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.overview-tooltip b {
-  color: var(--text);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.overview-tooltip-total {
-  margin-top: 4px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border);
-}
-
-[data-theme="dark"] .overview-tooltip { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
-
-/* Produção */
-.overview-production {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  align-items: center;
-  gap: 24px;
-}
-
-.overview-completion {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 13px;
-}
-
-.overview-ring {
-  display: grid;
-  place-items: center;
-  width: min(100%, 120px);
-  aspect-ratio: 1;
-  padding: 10px;
-  border-radius: 50%;
-  background: conic-gradient(var(--primary) var(--completion), var(--border) 0);
-}
-
-.overview-ring strong {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--text);
-  font: 600 22px "Outfit", sans-serif;
-  font-variant-numeric: tabular-nums;
-}
-
-.overview-stages {
-  display: grid;
-  gap: 12px;
-  list-style: none;
-  font-size: 14px;
-}
-
-.overview-stages li {
-  display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 6px 8px;
-}
-
-.overview-stage-track {
-  grid-column: 1 / -1;
-  height: 6px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--background);
-}
-
-.overview-stage-bar {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: var(--primary);
-  animation: overviewBarGrow 0.9s cubic-bezier(0.16, 1, 0.3, 1) backwards;
-  animation-delay: calc(var(--i, 0) * 70ms + 0.1s);
-}
-
-.overview-stage-bar[data-stage="aguardando"] { background: #D97706; }
-.overview-stage-bar[data-stage="imprimindo"] { background: #2563EB; }
-.overview-stage-bar[data-stage="finalizacao"] { background: #7C3AED; }
-
-@keyframes overviewBarGrow {
-  from { width: 0; }
-}
-
-.overview-stages strong { font-variant-numeric: tabular-nums; }
-
-.overview-stage-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--primary);
-}
-
-.overview-stage-dot[data-stage="aguardando"] { background: #D97706; }
-.overview-stage-dot[data-stage="imprimindo"] { background: #2563EB; }
-.overview-stage-dot[data-stage="finalizacao"] { background: #7C3AED; }
-
-/* Pedidos urgentes: as linhas aparecem em sequência (só opacidade:
-   deslocar a linha faria a tabela rolar durante a animação) */
-.overview-urgent-table tbody tr {
-  animation: fadeIn 0.4s ease-out backwards;
-  animation-delay: calc(var(--i, 0) * 50ms + 0.1s);
-}
-
-.overview-due {
-  --due-color: var(--primary);
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 11px;
-  border: 1px solid var(--due-color);
-  border-radius: 999px;
-  color: var(--due-color);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.overview-due::before {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--due-color);
-  content: "";
-}
-
-.overview-due[data-state="late"]  { --due-color: #B91C1C; }
-.overview-due[data-state="today"] { --due-color: #D97706; }
-[data-theme="dark"] .overview-due[data-state="late"] { --due-color: #FCA5A5; }
-[data-theme="dark"] .overview-due[data-state="today"] { --due-color: #FBBF24; }
-
-@media (max-width: 1200px) {
-  .overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .overview-stats .stat-card:last-child { grid-column: auto; }
-}
-
 @media (max-width: 1040px) {
-  .overview-charts { grid-template-columns: minmax(0, 1fr); }
+  .overview-stats { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 600px) {
-  .overview-header { flex-direction: column; align-items: flex-start; }
+  .overview-header h1 { font-size: 24px; }
+  .overview-section { padding: 18px; }
+  .overview-button { width: 100%; justify-content: center; }
   .overview-columns { gap: 6px; }
-  .overview-col { grid-template-rows: auto 140px auto; }
-  .overview-col-plot { height: 140px; }
-  .overview-col-value { font-size: 10px; }
-  .overview-col-month { font-size: 12px; }
-  .overview-stats { grid-template-columns: 1fr; }
-  .overview-section-header .btn-cancel { width: 100%; justify-content: center; }
-  .overview-production { grid-template-columns: 1fr; justify-items: center; }
-  .overview-stages { width: 100%; }
+  .overview-col { grid-template-rows: auto 150px auto; }
+  .overview-col-plot { height: 150px; }
+  /* No celular o valor quebra em duas linhas em vez de ser cortado */
+  .overview-col-value { overflow: visible; font-size: 12px; line-height: 1.25; white-space: normal; align-self: end; }
+  .overview-col-month { font-size: 13px; }
 }
 
+/* ============================================================
+   Financeiro no visual simplificado
+   Reaproveita os cards (overview-stat) e as seções (overview-section)
+   da Visão geral; aqui só o que é próprio do Financeiro.
+   ============================================================ */
+
+/* Seletor de período em destaque: ele muda o resumo e a lista */
+.finance-period-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  animation: cardIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.04s backwards;
+}
+
+.finance-period-bar label { font-size: 15px; font-weight: 600; }
+
+.finance-period-bar select {
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.finance-period-bar select:hover { border-color: var(--primary); }
+
+/* Despesas: ícone vermelho */
+.finance-expense-card .overview-stat-icon { background: #FEE2E2; color: #B91C1C; }
+[data-theme="dark"] .finance-expense-card .overview-stat-icon { background: #450A0A; color: #FCA5A5; }
+
+.overview-stat .finance-projected { margin-top: 0; font-size: 14px; }
+
+/* Tabelas e filtros com letra um pouco maior */
+.overview-section .products-table th { font-size: 13px; }
+.overview-section .products-table td { font-size: 14px; }
+.overview-section .filters { margin-bottom: 16px; }
+.overview-section .search-box input,
+.overview-section .filters select { font-size: 15px; }
+.overview-section .table-footer,
+.overview-section .receivables-count { font-size: 14px; }
+
+.overview-section .receivables-total span { font-size: 14px; }
+.overview-section .receivables-total strong { font-size: 24px; }
+
+@media (max-width: 600px) {
+  .finance-period-bar select { flex: 1; }
+}
+
+/* Data com a letra maior não pode quebrar ("10/11/202 6") */
+.overview-section .finance-table th:first-child { width: 112px; }
+.overview-section .finance-table td:first-child { white-space: nowrap; }
 /* ============================================================
    Orçamentos
    ============================================================ */
