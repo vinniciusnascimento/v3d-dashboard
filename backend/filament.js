@@ -71,10 +71,29 @@ router.put('/filamentos/:id', async (req, res) => {
             return res.status(404).json({ error: 'Filamento não encontrado.' });
         }
         res.json({ message: 'Filamento atualizado.' });
-        
+
     } catch (error) {
         console.error(error);
         res.status(500).json({ error: 'Erro ao atualizar filamento.' });
+    }
+})
+
+router.delete('/filamentos/:id', async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id <= 0) {
+            return res.status(400).json({ error: 'ID inválido.' });
+        }
+
+        const [result] = await db.execute('DELETE FROM filamentos WHERE id = ?', [id]);
+
+        if (result.affectedRows === 0) {
+            return res.status(404).json({ error: 'Filamento não encontrado.' });
+        }
+        res.sendStatus(204);
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: 'Erro ao excluir filamento.' });
     }
 })
 
