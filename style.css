@@ -3131,3 +3131,230 @@ a.spec-chip:hover {
   .budget-lightbox-nav[data-step="-1"] { left: 6px; }
   .budget-lightbox-nav[data-step="1"] { right: 6px; }
 }
+
+/* ============================================================
+   Filamentos
+   ============================================================ */
+.filament-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.filament-stats .stat-card:last-child { grid-column: auto; }
+.filament-card .order-meta { margin-top: auto; }
+.filament-price .order-price.is-empty { color: var(--text-muted); font-weight: 500; font-size: 13px; }
+
+.filament-sort {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.filaments-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.filament-card {
+  --spool-color: var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.filament-card:hover { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08); }
+.filament-card.is-new { animation: cardIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+
+.filament-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.filament-card-top .order-card-actions { margin-left: auto; }
+
+/* Carretel desenhado com a cor do filamento */
+.filament-spool {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--spool-color);
+  box-shadow: inset 0 0 0 4px rgba(0, 0, 0, 0.14), 0 0 0 1px var(--border);
+}
+
+.filament-spool span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--background);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
+.filament-spool.is-clear,
+.filament-color-preview.is-clear,
+.filament-dot.is-clear {
+  background:
+    repeating-conic-gradient(var(--border) 0 25%, var(--surface) 0 50%) 0 0 / 10px 10px;
+}
+
+.filament-spool.is-unknown,
+.filament-color-preview.is-unknown {
+  background: repeating-linear-gradient(45deg, var(--border) 0 4px, var(--surface) 4px 8px);
+}
+
+.filament-title { min-width: 0; }
+
+.filament-title h3 {
+  font-family: "Outfit", sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filament-title p {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filament-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.filament-material,
+.filament-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.filament-material {
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+.filament-tag {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.filament-tag svg { width: 12px; height: 12px; }
+
+.filament-notes {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.filament-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.filament-date svg { width: 13px; height: 13px; flex-shrink: 0; }
+
+.filament-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.2;
+}
+
+.filament-price small {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Formulário: cor */
+.filament-color-preview {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  box-shadow: inset 0 0 0 4px rgba(0, 0, 0, 0.12);
+}
+
+.filament-color-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.filament-color-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--background);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+
+.filament-color-chip:hover { border-color: var(--primary); }
+
+.filament-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.filament-hint {
+  min-height: 1em;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+@media (max-width: 1200px) {
+  .filament-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 600px) {
+  .filaments-grid { grid-template-columns: minmax(0, 1fr); }
+  .filament-sort { width: 100%; }
+  .filament-color-preview { display: none; }
+}
+
+@media (max-width: 360px) {
+  .filament-stats { grid-template-columns: minmax(0, 1fr); }
+}
