@@ -604,7 +604,7 @@ function initFinanceModals() {
         const deleteBtn = event.target.closest(".finance-delete");
 
         if (editBtn) {
-            const entry = financeEntries.find((e) => String(e.id) === editBtn.dataset.id);
+            const entry = financeData?.entries.find((e) => String(e.id) === editBtn.dataset.id);
             if (!entry) return;
 
             modal.dataset.entryId = entry.id;
