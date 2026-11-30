@@ -951,6 +951,7 @@ function applyFilters() {
         return matchSearch && matchCategory && matchStatus;
     });
 
+    filtered.sort((a, b) => Number(a.active === false) - Number(b.active === false));
     renderProducts(filtered);
 }
 
