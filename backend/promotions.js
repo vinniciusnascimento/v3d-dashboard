@@ -252,7 +252,8 @@ async function campanhasValendo(hoje) {
 }
 
 // Coloca em cada produto: tags, tag_ids, as datas da oferta em texto e
-// sale_price / sale_label / sale_ends / discount_percent (null sem promoção).
+// sale_price / sale_label / sale_ends / discount_percent (null sem promoção) e
+// tag_discounts ({ etiqueta: % } das campanhas feitas para cada etiqueta).
 export async function anexarVitrine(produtos) {
     if (!produtos.length) return produtos;
     const hoje = hojeBrasil();
@@ -281,6 +282,22 @@ export async function anexarVitrine(produtos) {
 
         const normal = centavos(produto.price);
         let melhor = null;
+        // Desconto (%) de campanha que o produto recebe POR CAUSA de cada etiqueta.
+        // O site usa no filtro: uma campanha só de "Natal" não marca "Decoração",
+        // mesmo que o produto tenha as duas. Campanha de todos os produtos vale em todas.
+        const porEtiqueta = {};
+        if (normal > 0) {
+            for (const c of campanhas) {
+                const pct = Number(c.discount_percent);
+                meus.forEach((l) => {
+                    if (Number(c.all_products) === 1 || c.tags.has(l.id)) {
+                        porEtiqueta[l.name] = Math.max(porEtiqueta[l.name] || 0, Math.round(pct));
+                    }
+                });
+            }
+        }
+        produto.tag_discounts = porEtiqueta;
+
         if (normal > 0) {
             if (produto.promo_price != null && centavos(produto.promo_price) < normal
                 && noPeriodo(hoje, produto.promo_start, produto.promo_end)) {
