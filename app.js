@@ -99,6 +99,8 @@ let newColorsField = null; // chips de cores do cadastro
 let editColorsField = null; // chips de cores da edição
 let newFilamentParts = null; // filamento por unidade (cadastro)
 let editFilamentParts = null; // filamento por unidade (edição)
+let newTagPicker = null, editTagPicker = null;       // etiquetas (cadastro / edição)
+let newShowcase = null, editShowcase = null;         // situação no site e oferta
 let escHandler = null;
 
 function escapeHtml(text = "") {
@@ -305,6 +307,426 @@ function formatFilamentParts(parts) {
 }
 
 /* ============================================================
+   Etiquetas de produto (cadastradas no banco; várias por produto)
+   ============================================================ */
+const CATEGORIES_URL = `${API_URL}/categorias`;
+let productCategories = [];   // [{ id, name, products }]
+let tagPickers = [];          // seletores de etiquetas dos modais (recriados com a página)
+
+function setProductCategories(data) {
+    if (!Array.isArray(data)) return;
+    productCategories = data.filter((c) => c && typeof c.name === "string");
+    fillCategorySelects();
+    renderCategoriesList();
+}
+
+function productTags(produto) {
+    if (Array.isArray(produto?.tags) && produto.tags.length) return produto.tags;
+    return produto?.category ? [produto.category] : [];
+}
+
+// Junta as etiquetas cadastradas com as que os produtos já usam, sem repetir
+function categoryOptions() {
+    const names = new Map();
+    const registered = productCategories.map((c) => c.name);
+    for (const name of [...registered, ...(allProducts || []).flatMap(productTags)]) {
+        const text = String(name ?? "").trim();
+        if (text && !names.has(text.toLowerCase())) names.set(text.toLowerCase(), text);
+    }
+    return [...names.values()].sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+
+// Refaz as opções do filtro e os botões dos seletores, mantendo o que estava escolhido
+function fillCategorySelects() {
+    const filter = document.getElementById("category-filter");
+    const names = categoryOptions();
+
+    if (filter) {
+        const current = filter.value;
+        const placeholder = filter.options[0];
+        filter.replaceChildren(placeholder, ...names.map((name) => new Option(name, name)));
+        filter.value = names.includes(current) ? current : "";
+    }
+    tagPickers.forEach((picker) => picker.render());
+}
+
+// Seletor de etiquetas: um botão por etiqueta, clicar marca/desmarca
+function createTagPicker(container) {
+    let selected = [];   // na ordem em que foram marcadas (a 1ª é a principal)
+    const has = (name) => selected.some((s) => s.toLowerCase() === name.toLowerCase());
+
+    function render() {
+        if (!container) return;
+        const names = categoryOptions();
+        // Marcadas que sumiram da lista (ex: produto antigo) continuam visíveis
+        selected.forEach((name) => { if (!names.some((n) => n.toLowerCase() === name.toLowerCase())) names.push(name); });
+
+        container.innerHTML = names.length
+            ? names.map((name) => {
+                const on = has(name);
+                return `<button type="button" class="tag-option" aria-pressed="${on}" data-tag="${escapeHtml(name).replace(/"/g, "&quot;")}">
+                    <i data-lucide="${on ? "check" : "plus"}"></i>${escapeHtml(name)}</button>`;
+            }).join("")
+            : '<span class="form-hint">Nenhuma etiqueta ainda. Crie em "Nova etiqueta".</span>';
+        lucide.createIcons();
+    }
+
+    container?.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-tag]");
+        if (!button) return;
+        const name = button.dataset.tag;
+        selected = has(name) ? selected.filter((s) => s.toLowerCase() !== name.toLowerCase()) : [...selected, name];
+        render();
+        container.querySelector(`[data-tag="${CSS.escape(name)}"]`)?.focus();
+    });
+
+    const picker = {
+        container,
+        render,
+        get: () => [...selected],
+        set(list) { selected = [...new Set((list || []).filter(Boolean))]; render(); },
+        add(name) { if (!has(name)) selected.push(name); render(); },
+        rename(previous, name) { selected = selected.map((s) => s === previous ? name : s); },
+        remove(name) { selected = selected.filter((s) => s !== name); },
+    };
+    tagPickers.push(picker);
+    render();
+    return picker;
+}
+
+async function loadCategories() {
+    try {
+        const response = await apiFetch(CATEGORIES_URL);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        setProductCategories(await response.json());
+    } catch (erro) {
+        console.error("Erro ao carregar etiquetas:", erro);
+        fillCategorySelects();
+    }
+}
+
+// Cria a etiqueta e devolve o nome cadastrado (ou null se deu erro)
+async function createCategory(name) {
+    try {
+        const response = await apiFetch(CATEGORIES_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            alert(data.erro || "Não foi possível criar a etiqueta.");
+            return null;
+        }
+        setProductCategories(data.categories);
+        return data.name || name;
+    } catch (erro) {
+        console.error("Erro ao criar etiqueta:", erro);
+        alert("Não foi possível criar a etiqueta.");
+        return null;
+    }
+}
+
+function hideNewCategoryRow(row) {
+    if (!row) return;
+    row.hidden = true;
+    row.querySelector("input").value = "";
+    document.querySelector(`[data-new-category="${row.id.replace(/-new$/, "")}"]`)
+        ?.setAttribute("aria-expanded", "false");
+}
+
+// Botão "Nova etiqueta" do formulário: mostra um campo para digitar o nome;
+// a etiqueta criada já fica marcada no produto
+function initNewCategoryFields() {
+    document.querySelectorAll("[data-new-category]").forEach((toggle) => {
+        const picker = tagPickers.find((p) => p.container?.id === toggle.dataset.newCategory);
+        const row = document.getElementById(`${toggle.dataset.newCategory}-new`);
+        if (!picker || !row) return;
+
+        const input = row.querySelector("input");
+        const addBtn = row.querySelector("[data-add-category]");
+
+        toggle.addEventListener("click", () => {
+            if (!row.hidden) return hideNewCategoryRow(row);
+            row.hidden = false;
+            toggle.setAttribute("aria-expanded", "true");
+            input.focus();
+        });
+
+        async function addCategory() {
+            const name = input.value.trim().replace(/\s+/g, " ");
+            if (!name) return input.focus();
+
+            addBtn.disabled = true;
+            const created = await createCategory(name);
+            addBtn.disabled = false;
+            if (!created) return;
+
+            picker.add(created);
+            hideNewCategoryRow(row);
+            toggle.focus();
+        }
+
+        addBtn.addEventListener("click", addCategory);
+
+        // Enter não envia o formulário do produto; Esc fecha só o campo, não o modal
+        input.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                addCategory();
+            } else if (event.key === "Escape") {
+                event.stopPropagation();
+                hideNewCategoryRow(row);
+                toggle.focus();
+            }
+        });
+    });
+}
+
+/* ---------- Situação no site e preço de oferta (modais de produto) ---------- */
+function createShowcaseFields(prefix) {
+    const el = (name) => document.getElementById(`${prefix}-${name}`);
+    const price = el("price");
+    const promoPrice = el("promo-price");
+    const promoPercent = el("promo-percent");
+    const promoStart = el("promo-start");
+    const promoEnd = el("promo-end");
+    const flags = ["active", "featured", "is-new", "sold-out"].map((name) => el(name));
+
+    const normalPrice = () => Number(price?.value) || 0;
+
+    // Preço e % andam juntos: mudar um recalcula o outro
+    function syncPercent() {
+        const normal = normalPrice();
+        const offer = Number(promoPrice.value);
+        promoPercent.value = normal > 0 && offer > 0 && offer < normal
+            ? Math.round((1 - offer / normal) * 100) : "";
+    }
+    promoPrice?.addEventListener("input", syncPercent);
+    price?.addEventListener("input", syncPercent);
+    promoPercent?.addEventListener("input", () => {
+        const pct = Number(promoPercent.value);
+        const normal = normalPrice();
+        promoPrice.value = normal > 0 && pct > 0 && pct < 100
+            ? (Math.round(normal * (100 - pct)) / 100).toFixed(2) : "";
+    });
+
+    return {
+        appendTo(formData) {
+            const [active, featured, isNew, soldOut] = flags;
+            formData.append("active", active.checked ? "1" : "0");
+            formData.append("featured", featured.checked ? "1" : "0");
+            formData.append("is_new", isNew.checked ? "1" : "0");
+            formData.append("sold_out", soldOut.checked ? "1" : "0");
+            formData.append("promo_price", promoPrice.value.trim());
+            formData.append("promo_start", promoPrice.value.trim() ? promoStart.value : "");
+            formData.append("promo_end", promoPrice.value.trim() ? promoEnd.value : "");
+        },
+        set(produto) {
+            const [active, featured, isNew, soldOut] = flags;
+            active.checked = produto?.active !== false;
+            featured.checked = Boolean(produto?.featured);
+            isNew.checked = Boolean(produto?.is_new);
+            soldOut.checked = Boolean(produto?.sold_out);
+            promoPrice.value = produto?.promo_price != null ? Number(produto.promo_price).toFixed(2) : "";
+            promoStart.value = produto?.promo_start || "";
+            promoEnd.value = produto?.promo_end || "";
+            syncPercent();
+        },
+        reset() { this.set(null); },
+    };
+}
+
+/* ---------- Modal "Categorias": criar, renomear e excluir ---------- */
+let editingCategoryId = null;   // categoria com o campo de renomear aberto
+
+function renderCategoriesList() {
+    const list = document.getElementById("categories-list");
+    if (!list) return;
+
+    if (!productCategories.length) {
+        list.innerHTML = '<li class="categories-empty">Nenhuma etiqueta cadastrada.</li>';
+        return;
+    }
+
+    list.innerHTML = productCategories.map((c) => {
+        const nameAttr = escapeHtml(c.name).replace(/"/g, "&quot;");
+        const count = `${c.products} ${c.products === 1 ? "produto" : "produtos"}`;
+
+        if (String(c.id) === String(editingCategoryId)) {
+            return `
+                <li data-id="${c.id}">
+                    <form class="category-new-row category-rename-form">
+                        <input type="text" maxlength="60" required value="${nameAttr}"
+                            aria-label="Novo nome para ${nameAttr}">
+                        <button type="submit" class="btn-primary">Salvar</button>
+                        <button type="button" class="btn-cancel" data-cancel-rename>Cancelar</button>
+                    </form>
+                </li>`;
+        }
+
+        const inUse = c.products > 0;
+        return `
+            <li data-id="${c.id}">
+                <span class="category-info">
+                    <strong>${escapeHtml(c.name)}</strong>
+                    <small>${count}</small>
+                </span>
+                <span class="category-actions">
+                    <button type="button" class="icon-button" data-rename-category
+                        aria-label="Renomear ${nameAttr}" title="Renomear">
+                        <i data-lucide="pencil"></i>
+                    </button>
+                    <button type="button" class="icon-button category-delete" data-delete-category
+                        aria-label="Excluir ${nameAttr}"
+                        title="${inUse ? "Em uso: tire a etiqueta dos produtos antes de excluir" : "Excluir"}"
+                        ${inUse ? "disabled" : ""}>
+                        <i data-lucide="trash-2"></i>
+                    </button>
+                </span>
+            </li>`;
+    }).join("");
+
+    lucide.createIcons();
+    list.querySelector(".category-rename-form input")?.select();
+}
+
+async function renameCategory(id, name) {
+    const category = productCategories.find((c) => String(c.id) === String(id));
+    if (!category) return;
+    if (name === category.name) {
+        editingCategoryId = null;
+        return renderCategoriesList();
+    }
+
+    try {
+        const response = await apiFetch(`${CATEGORIES_URL}/${id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) return alert(data.erro || "Não foi possível renomear a etiqueta.");
+
+        const filter = document.getElementById("category-filter");
+        const keepFilter = filter?.value === data.previous;
+
+        editingCategoryId = null;
+        // Os produtos mudaram no banco: troca o nome antigo na lista local e nos seletores abertos
+        (allProducts || []).forEach((p) => {
+            if (p.category === data.previous) p.category = data.name;
+            if (Array.isArray(p.tags)) p.tags = p.tags.map((t) => t === data.previous ? data.name : t);
+        });
+        tagPickers.forEach((picker) => picker.rename(data.previous, data.name));
+        setProductCategories(data.categories);
+        if (keepFilter) filter.value = data.name;
+        loadProducts();
+    } catch (erro) {
+        console.error("Erro ao renomear etiqueta:", erro);
+        alert("Não foi possível renomear a etiqueta.");
+    }
+}
+
+async function deleteCategory(id) {
+    const category = productCategories.find((c) => String(c.id) === String(id));
+    if (!category || !confirm(`Excluir a etiqueta "${category.name}"?`)) return;
+
+    try {
+        const response = await apiFetch(`${CATEGORIES_URL}/${id}`, { method: "DELETE" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            alert(data.erro || "Não foi possível excluir a etiqueta.");
+            return loadCategories();   // a contagem de produtos pode ter mudado
+        }
+
+        tagPickers.forEach((picker) => picker.remove(category.name));
+        setProductCategories(data.categories);
+        applyFilters();
+    } catch (erro) {
+        console.error("Erro ao excluir etiqueta:", erro);
+        alert("Não foi possível excluir a etiqueta.");
+    }
+}
+
+function initCategoriesModal() {
+    const modal = document.getElementById("categories-modal");
+    const openBtn = document.getElementById("manage-categories");
+    const list = document.getElementById("categories-list");
+    const addForm = document.getElementById("categories-add-form");
+    const addInput = document.getElementById("categories-add-input");
+    if (!modal || !openBtn || !list || !addForm) return;
+
+    const close = () => {
+        modal.hidden = true;
+        editingCategoryId = null;
+        openBtn.focus();
+    };
+
+    openBtn.addEventListener("click", () => {
+        editingCategoryId = null;
+        addInput.value = "";
+        renderCategoriesList();
+        modal.hidden = false;
+        addInput.focus();
+        loadCategories();   // atualiza a contagem de produtos
+    });
+
+    modal.querySelectorAll("[data-close-modal]").forEach((btn) => btn.addEventListener("click", close));
+    modal.addEventListener("click", (event) => {
+        if (event.target === modal) close();
+    });
+    modal.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape") return;
+        if (editingCategoryId !== null) {
+            editingCategoryId = null;
+            renderCategoriesList();
+        } else {
+            close();
+        }
+    });
+
+    addForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const name = addInput.value.trim().replace(/\s+/g, " ");
+        if (!name) return;
+
+        const submit = addForm.querySelector("button");
+        submit.disabled = true;
+        const created = await createCategory(name);
+        submit.disabled = false;
+        if (created) addInput.value = "";
+        addInput.focus();
+    });
+
+    list.addEventListener("click", (event) => {
+        const id = event.target.closest("li[data-id]")?.dataset.id;
+        if (!id) return;
+
+        if (event.target.closest("[data-rename-category]")) {
+            editingCategoryId = id;
+            renderCategoriesList();
+        } else if (event.target.closest("[data-cancel-rename]")) {
+            editingCategoryId = null;
+            renderCategoriesList();
+        } else if (event.target.closest("[data-delete-category]")) {
+            deleteCategory(id);
+        }
+    });
+
+    list.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.target.closest(".category-rename-form");
+        const id = form?.closest("li[data-id]")?.dataset.id;
+        const name = form?.querySelector("input").value.trim().replace(/\s+/g, " ");
+        if (!id || !name) return;
+
+        form.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+        await renameCategory(id, name);
+        form.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+    });
+}
+
+/* ============================================================
    Modal de novo produto
    ============================================================ */
 function initProductModal() {
@@ -415,16 +837,17 @@ function renderProducts(produtos) {
             const cores = parseColors(produto.colors);
 
             return `
-                <article class="product-card" data-id="${produto.id}" style="--i:${Math.min(index, 12)}">
+                <article class="product-card${produto.active === false ? " is-inactive" : ""}" data-id="${produto.id}" style="--i:${Math.min(index, 12)}">
                     <div class="product-image">
                         ${produto.has_image || produto.image
                     ? `<img src="${produto.has_image ? `${API_URL}/${produto.id}/imagem` : IMAGES_PATH + escapeHtml(produto.image)}" alt="${escapeHtml(produto.name)}" loading="lazy">`
                     : `<i data-lucide="image"></i>`}
+                        ${showcaseBadgesHtml(produto)}
                     </div>
 
                     <div class="product-body">
                         <div class="product-tags">
-                            <span class="product-category">${escapeHtml(produto.category)}</span>
+                            <span class="product-category">${productTags(produto).map(escapeHtml).join(" · ")}</span>
                             <span class="product-code" title="Código do produto">${formatProductCode(produto.id)}</span>
                         </div>
                         <h3 class="product-name">${escapeHtml(produto.name)}</h3>
@@ -439,7 +862,7 @@ function renderProducts(produtos) {
                         ${cores.length ? `<div class="product-colors">${cores.map(renderColor).join("")}</div>` : ""}
 
                         <div class="product-meta">
-                            <span class="product-price">${formatPrice(produto.price)}</span>
+                            ${priceHtml(produto)}
                         </div>
                     </div>
 
@@ -462,12 +885,37 @@ function renderProducts(produtos) {
     lucide.createIcons();
 }
 
+// Selos da situação no site (canto da foto)
+function showcaseBadgesHtml(produto) {
+    const badges = [];
+    if (produto.active === false) badges.push(["inactive", "eye-off", "Inativo"]);
+    if (produto.on_sale) badges.push(["sale", "badge-percent", produto.discount_percent ? `−${produto.discount_percent}%` : "Promoção"]);
+    if (produto.featured) badges.push(["featured", "star", "Destaque"]);
+    if (produto.is_new) badges.push(["new", "sparkles", "Novo"]);
+    if (produto.sold_out) badges.push(["sold-out", "package-x", "Esgotado"]);
+    if (!badges.length) return "";
+    return `<div class="showcase-badges">${badges.map(([kind, icon, text]) =>
+        `<span class="showcase-badge" data-kind="${kind}"><i data-lucide="${icon}"></i>${text}</span>`).join("")}</div>`;
+}
+
+// Preço do card: com promoção valendo, o normal aparece riscado
+function priceHtml(produto) {
+    if (!produto.on_sale) return `<span class="product-price">${formatPrice(produto.price)}</span>`;
+    const until = produto.sale_ends ? ` até ${produto.sale_ends.split("-").reverse().join("/")}` : "";
+    return `
+        <span class="product-price-sale">
+            <s>${formatPrice(produto.price)}</s>
+            <span class="product-price">${formatPrice(produto.sale_price)}</span>
+        </span>
+        <small class="product-sale-label">${escapeHtml(produto.sale_label || "Oferta")}${until}</small>`;
+}
+
 function updateStats(produtos) {
     document.getElementById("total-products").textContent = produtos.length;
     document.getElementById("active-products").textContent =
-        new Set(produtos.map((p) => p.category)).size;
+        produtos.filter((p) => p.active !== false).length;
     document.getElementById("low-stock").textContent =
-        produtos.filter((p) => !p.image).length;
+        produtos.filter((p) => p.on_sale).length;
 }
 
 // Código exibido do produto: o próprio ID, com zeros à esquerda (ex: #007).
@@ -485,19 +933,29 @@ function applyFilters() {
     if (productsList.hasAttribute("aria-busy") || !allProducts) return;
     const search = document.getElementById("search-products").value.toLowerCase().trim();
     const category = document.getElementById("category-filter").value;
+    const status = document.getElementById("status-filter")?.value || "";
+    const statusMatches = {
+        ativo: (p) => p.active !== false,
+        inativo: (p) => p.active === false,
+        promocao: (p) => p.on_sale,
+        destaque: (p) => p.featured,
+        novidade: (p) => p.is_new,
+        esgotado: (p) => p.sold_out,
+    };
 
     const filtered = allProducts.filter((p) => {
         const matchSearch = (p.name || "").toLowerCase().includes(search)
             || matchesProductCode(p, search);
-        const matchCategory = !category || p.category === category;
-        return matchSearch && matchCategory;
+        const matchCategory = !category || productTags(p).includes(category);
+        const matchStatus = !statusMatches[status] || statusMatches[status](p);
+        return matchSearch && matchCategory && matchStatus;
     });
 
     renderProducts(filtered);
 }
 
 function initFilters() {
-    ["search-products", "category-filter"].forEach((id) => {
+    ["search-products", "category-filter", "status-filter"].forEach((id) => {
         document.getElementById(id).addEventListener("input", applyFilters);
     });
 }
@@ -538,6 +996,7 @@ async function loadProducts() {
 
         allProducts = Array.isArray(dados) ? dados : (dados.produtos || dados.data || []);
         updateStats(allProducts);
+        fillCategorySelects();
         list.removeAttribute("aria-busy");
         applyFilters();
     } catch (erro) {
@@ -569,11 +1028,15 @@ function initProductForm() {
         const imageFile = document.querySelector("#product-image").files[0];
         const { parts, error: partsError } = newFilamentParts.get();
         if (partsError) return alert(partsError);
+        const tags = newTagPicker.get();
+        if (!tags.length) return alert("Escolha pelo menos uma etiqueta.");
 
         const formData = new FormData();
         formData.append("name", document.querySelector("#product-name").value.trim());
         formData.append("desc", document.querySelector("#product-description").value.trim());
-        formData.append("category", document.querySelector("#product-category").value);
+        formData.append("category", tags[0]);
+        formData.append("tags", JSON.stringify(tags));
+        newShowcase.appendTo(formData);
         formData.append("price", document.querySelector("#product-price").value);
         formData.append("size", document.querySelector("#product-size").value.trim());
         formData.append("material", document.querySelector("#product-material").value.trim());
@@ -596,6 +1059,9 @@ function initProductForm() {
             }
 
             productForm.reset();
+            hideNewCategoryRow(document.getElementById("product-tags-new"));
+            newTagPicker.set([]);
+            newShowcase.reset();
             newColorsField.reset();
             newFilamentParts.reset();
             document.getElementById("image-preview").hidden = true;
@@ -622,7 +1088,6 @@ function initActionModals() {
     const nameInput = document.querySelector("#edit-name");
     const description = document.querySelector("#edit-description");
     const price = document.querySelector("#edit-price");
-    const category = document.querySelector("#edit-category");
     const size = document.querySelector("#edit-size");
     const material = document.querySelector("#edit-material");
     const makerworld = document.querySelector("#edit-makerworld");
@@ -643,7 +1108,9 @@ function initActionModals() {
         nameInput.value = produto.name ?? "";
         description.value = produto.desc ?? "";
         price.value = produto.price ?? "";
-        category.value = produto.category ?? "";
+        hideNewCategoryRow(document.getElementById("edit-tags-new"));
+        editTagPicker.set(productTags(produto));
+        editShowcase.set(produto);
         size.value = produto.size ?? "";
         material.value = produto.material ?? "";
         makerworld.value = produto.makerworld_url ?? "";
@@ -661,9 +1128,11 @@ function initActionModals() {
         detailModal.dataset.productId = productId;
         const setText = (id, text) => { document.getElementById(id).textContent = text; };
 
-        setText("product-detail-category", produto.category || "");
+        setText("product-detail-category", productTags(produto).join(" · "));
         setText("product-detail-title", produto.name || "");
-        setText("product-detail-price", formatPrice(produto.price));
+        setText("product-detail-price", produto.on_sale
+            ? `${formatPrice(produto.sale_price)} (de ${formatPrice(produto.price)})`
+            : formatPrice(produto.price));
         setText("product-detail-size", produto.size || "Não informado");
         setText("product-detail-material", produto.material || "Não informado");
 
@@ -737,11 +1206,16 @@ function initActionModals() {
         const { parts, error: partsError } = editFilamentParts.get();
         if (partsError) return alert(partsError);
 
+        const tags = editTagPicker.get();
+        if (!tags.length) return alert("Escolha pelo menos uma etiqueta.");
+
         const formData = new FormData();
         formData.append("name", nameInput.value.trim());
         formData.append("desc", description.value.trim());
         formData.append("price", price.value);
-        formData.append("category", category.value);
+        formData.append("category", tags[0]);
+        formData.append("tags", JSON.stringify(tags));
+        editShowcase.appendTo(formData);
         formData.append("size", size.value.trim());
         formData.append("material", material.value.trim());
         formData.append("makerworld_url", makerworld.value.trim());
@@ -831,13 +1305,22 @@ function initProductsPage() {
         addBtn: document.getElementById("edit-filament-add"),
     });
 
+    tagPickers = [];
+    newTagPicker = createTagPicker(document.getElementById("product-tags"));
+    editTagPicker = createTagPicker(document.getElementById("edit-tags"));
+    newShowcase = createShowcaseFields("product");
+    editShowcase = createShowcaseFields("edit");
+
     initImageUpload();
     initProductModal();
     initProductForm();
     initFilters();
     initActionModals();
+    initNewCategoryFields();
+    initCategoriesModal();
 
     lucide.createIcons();
+    loadCategories();
     loadProducts();
 }
 

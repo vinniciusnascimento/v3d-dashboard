@@ -286,14 +286,16 @@ function initItemsEditor(prefix) {
             return `<button type="button" class="picker-card" data-id="${p.id}">
                 <span class="picker-card-image">${src ? `<img src="${escapeHtml(src)}" alt="" loading="lazy">` : '<i data-lucide="image"></i>'}</span>
                 <span class="picker-card-name">${escapeHtml(p.name)}</span>
-                <span class="picker-card-price">${formatPrice(p.price)}</span></button>`;
+                <span class="picker-card-price">${formatPrice(p.on_sale ? p.sale_price : p.price)}</span></button>`;
         }).join('') : '<p class="picker-empty">Nenhum produto encontrado. Você pode digitar um nome e adicionar.</p>';
         panel.hidden = false; lucide.createIcons();
     }
     grid.addEventListener('click', event => {
         const card = event.target.closest('.picker-card'); if (!card) return;
         const product = pickerProducts.find(p => String(p.id) === card.dataset.id); if (!product) return;
-        input.value = product.name; unitPrice.value = product.price == null ? '' : Number(product.price).toFixed(2);
+        // Com promoção valendo, o pedido já sai com o preço de oferta
+        const unit = product.on_sale ? product.sale_price : product.price;
+        input.value = product.name; unitPrice.value = unit == null ? '' : Number(unit).toFixed(2);
         selectedProduct = product; panel.hidden = true; qty.focus();
     });
     document.addEventListener('click', event => { if (picker.isConnected && !picker.contains(event.target)) panel.hidden = true; });

@@ -36,6 +36,7 @@ const PAGE_ROUTES = {
     pedidos: () => ordersPage(),
     financeiro: () => financePage(),
     orcamentos: () => budgetsPage(),
+    promocoes: () => promotionsPage(),
 };
 let currentRoute = null;
 
@@ -69,6 +70,67 @@ function skeletonLine(size = "") {
     return `<span class="skeleton skeleton-line ${size}" aria-hidden="true"></span>`;
 }
 
+/* ---------- Campos do produto: etiquetas, situação no site e oferta ----------
+   O mesmo HTML vale para o cadastro (prefixo "product") e a edição ("edit"). */
+function tagsFieldHtml(prefix) {
+    return `
+                    <div class="form-group">
+                        <div class="label-row">
+                            <span class="form-label" id="${prefix}-tags-label">Etiquetas *</span>
+                            <button type="button" class="link-button" data-new-category="${prefix}-tags" aria-expanded="false">
+                                <i data-lucide="plus"></i>Nova etiqueta
+                            </button>
+                        </div>
+                        <div class="tag-picker" id="${prefix}-tags" role="group" aria-labelledby="${prefix}-tags-label"></div>
+                        <div class="category-new-row" id="${prefix}-tags-new" hidden>
+                            <input type="text" maxlength="60" placeholder="Nome da etiqueta" aria-label="Nome da nova etiqueta">
+                            <button type="button" class="btn-cancel" data-add-category>Adicionar</button>
+                        </div>
+                        <small class="form-hint">Marque quantas quiser. No site, o produto aparece no filtro de cada uma.</small>
+                    </div>`;
+}
+
+function showcaseFieldsHtml(prefix) {
+    const flag = (name, label, hint, checked = false) => `
+                            <label class="flag-option">
+                                <input type="checkbox" id="${prefix}-${name}"${checked ? " checked" : ""}>
+                                <span><strong>${label}</strong><small>${hint}</small></span>
+                            </label>`;
+    return `
+                    <fieldset class="form-group form-fieldset">
+                        <legend class="form-label">Situação no site</legend>
+                        <div class="flag-grid">
+                            ${flag("active", "Ativo", "Aparece no site vitrine", true)}
+                            ${flag("featured", "Destaque", "Aparece primeiro, com selo")}
+                            ${flag("is-new", "Novidade", "Selo “Novo” no site")}
+                            ${flag("sold-out", "Esgotado", "Fica no site, sem pedido pelo WhatsApp")}
+                        </div>
+                    </fieldset>
+
+                    <fieldset class="form-group form-fieldset">
+                        <legend class="form-label">Oferta do produto</legend>
+                        <div class="form-grid promo-grid">
+                            <div class="form-group">
+                                <label for="${prefix}-promo-price">Preço de oferta (R$)</label>
+                                <input type="number" id="${prefix}-promo-price" min="0" step="0.01" placeholder="Sem oferta">
+                            </div>
+                            <div class="form-group">
+                                <label for="${prefix}-promo-percent">ou desconto (%)</label>
+                                <input type="number" id="${prefix}-promo-percent" min="1" max="99" step="1" placeholder="Ex: 10">
+                            </div>
+                            <div class="form-group">
+                                <label for="${prefix}-promo-start">Começa em</label>
+                                <input type="date" id="${prefix}-promo-start">
+                            </div>
+                            <div class="form-group">
+                                <label for="${prefix}-promo-end">Termina em</label>
+                                <input type="date" id="${prefix}-promo-end">
+                            </div>
+                        </div>
+                        <small class="form-hint">Sem datas, a oferta vale já e não vence. Depois do fim, volta ao preço normal sozinha. Campanhas e cupons ficam na página Promoções.</small>
+                    </fieldset>`;
+}
+
 const productsTemplate = `
 <header class="page-header">
     <div>
@@ -76,10 +138,16 @@ const productsTemplate = `
         <p>Gerencie o catálogo de produtos da V3D.</p>
     </div>
 
-    <button class="btn-primary" id="new-product">
-        <i data-lucide="plus"></i>
-        Novo produto
-    </button>
+    <div class="finance-header-actions">
+        <button type="button" class="btn-cancel" id="manage-categories">
+            <i data-lucide="tags"></i>
+            Etiquetas
+        </button>
+        <button class="btn-primary" id="new-product">
+            <i data-lucide="plus"></i>
+            Novo produto
+        </button>
+    </div>
 </header>
 
 <!-- Indicadores -->
@@ -94,18 +162,18 @@ const productsTemplate = `
 
     <div class="stat-card">
         <div class="stat-info">
-            <span>Categorias</span>
+            <span>Ativos no site</span>
             <h2 id="active-products">0</h2>
         </div>
-        <div class="stat-icon"><i data-lucide="layers"></i></div>
+        <div class="stat-icon"><i data-lucide="eye"></i></div>
     </div>
 
     <div class="stat-card">
         <div class="stat-info">
-            <span>Sem imagem</span>
+            <span>Em promoção</span>
             <h2 id="low-stock">0</h2>
         </div>
-        <div class="stat-icon"><i data-lucide="image-off"></i></div>
+        <div class="stat-icon"><i data-lucide="badge-percent"></i></div>
     </div>
 </section>
 
@@ -126,16 +194,17 @@ const productsTemplate = `
         </div>
 
         <select id="category-filter">
-            <option value="">Todas as categorias</option>
-            <option value="Decoração">Decoração</option>
-            <option value="Chaveiros">Chaveiros</option>
-            <option value="Personalizados">Personalizados</option>
+            <option value="">Todas as etiquetas</option>
         </select>
 
         <select id="status-filter">
-            <option value="">Todos os status</option>
-            <option value="Ativo">Ativos</option>
-            <option value="Inativo">Inativos</option>
+            <option value="">Todas as situações</option>
+            <option value="ativo">Ativos no site</option>
+            <option value="inativo">Inativos</option>
+            <option value="promocao">Em promoção</option>
+            <option value="destaque">Destaques</option>
+            <option value="novidade">Novidades</option>
+            <option value="esgotado">Esgotados</option>
         </select>
     </div>
 
@@ -176,16 +245,9 @@ const productsTemplate = `
                         <textarea id="product-description" placeholder="Descreva o produto..." rows="3"></textarea>
                     </div>
 
+                    ${tagsFieldHtml("product")}
+
                     <div class="form-grid">
-                        <div class="form-group">
-                            <label for="product-category">Categoria *</label>
-                            <select id="product-category" required>
-                                <option value="">Selecione</option>
-                                <option value="Chaveiros">Chaveiros</option>
-                                <option value="Decoração">Decoração</option>
-                                <option value="Personalizados">Personalizados</option>
-                            </select>
-                        </div>
 
                         <div class="form-group">
                             <label for="product-price">Preço (R$) *</label>
@@ -202,6 +264,8 @@ const productsTemplate = `
                             <input type="text" id="product-material" placeholder="Ex: PLA, PETG" maxlength="60">
                         </div>
                     </div>
+
+                    ${showcaseFieldsHtml("product")}
 
                     <div class="form-group">
                         <label for="product-makerworld">Link do MakerWorld</label>
@@ -283,16 +347,9 @@ const productsTemplate = `
                         <textarea id="edit-description" rows="3"></textarea>
                     </div>
 
+                    ${tagsFieldHtml("edit")}
+
                     <div class="form-grid">
-                        <div class="form-group">
-                            <label for="edit-category">Categoria *</label>
-                            <select id="edit-category" required>
-                                <option value="">Selecione</option>
-                                <option value="Chaveiros">Chaveiros</option>
-                                <option value="Decoração">Decoração</option>
-                                <option value="Personalizados">Personalizados</option>
-                            </select>
-                        </div>
 
                         <div class="form-group">
                             <label for="edit-price">Preço (R$)</label>
@@ -309,6 +366,8 @@ const productsTemplate = `
                             <input type="text" id="edit-material" maxlength="60">
                         </div>
                     </div>
+
+                    ${showcaseFieldsHtml("edit")}
 
                     <div class="form-group">
                         <label for="edit-makerworld">Link do MakerWorld</label>
@@ -380,6 +439,36 @@ const productsTemplate = `
                     <i data-lucide="trash-2"></i>
                     Excluir
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de etiquetas: criar, renomear e excluir -->
+    <div class="modal-overlay" id="categories-modal" hidden>
+        <div class="product-modal categories-modal" role="dialog" aria-modal="true" aria-labelledby="categories-modal-title">
+
+            <div class="modal-header">
+                <div>
+                    <h2 id="categories-modal-title">Etiquetas</h2>
+                    <p>Crie, renomeie ou exclua as etiquetas dos produtos.</p>
+                </div>
+                <button type="button" class="icon-button" data-close-modal aria-label="Fechar">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+
+            <div class="form-body">
+                <form class="category-new-row" id="categories-add-form">
+                    <input type="text" id="categories-add-input" maxlength="60" required
+                        placeholder="Nome da nova etiqueta" aria-label="Nome da nova etiqueta">
+                    <button type="submit" class="btn-primary">
+                        <i data-lucide="plus"></i>
+                        Adicionar
+                    </button>
+                </form>
+
+                <ul class="categories-list" id="categories-list" aria-live="polite"></ul>
+                <small class="form-hint">Ao renomear, os produtos com a etiqueta passam a usar o nome novo. Só dá para excluir uma etiqueta que nenhum produto usa.</small>
             </div>
         </div>
     </div>

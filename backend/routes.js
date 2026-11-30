@@ -13,6 +13,14 @@ import financeRouter, {
     dataValida
 } from './finance.js';
 import budgetsRouter from './budgets.js';
+import productCategoriesRouter from './product-categories.js';
+import promotionsRouter, {
+    garantirEstruturaVitrine,
+    lerCamposVitrine,
+    gravarEtiquetas,
+    gravarSituacao,
+    anexarVitrine
+} from './promotions.js';
 import {
     garantirTabelaItens,
     validarItens,
@@ -33,6 +41,12 @@ router.use('/finance', financeRouter);
 
 // /budgets (orçamentos pendentes)
 router.use('/budgets', budgetsRouter);
+
+// /produtos/categorias (antes das rotas /produtos/:id)
+router.use('/produtos/categorias', productCategoriesRouter);
+
+// /promocoes (campanhas e cupons)
+router.use('/promocoes', promotionsRouter);
 
 // /produtos
 
@@ -127,12 +141,14 @@ router.get('/produtos', async (req, res) => {
     try {
         await garantirColunaMakerworld();
         await garantirColunaGramas();
+        await garantirEstruturaVitrine();
         const [produtos] = await db.query(
             `SELECT p.*, (pi.product_id IS NOT NULL) AS has_image
                FROM products p
           LEFT JOIN product_images pi ON pi.product_id = p.id`
         );
         for (const produto of produtos) produto.filament_parts = partesDoProduto(produto);
+        await anexarVitrine(produtos);
 
         res.json(produtos);
 
@@ -175,17 +191,25 @@ router.post("/produtos", receberImagem, async (req, res) => {
         }
         const filamento = colunasPartes(parts ?? []);
 
+        const vitrine = lerCamposVitrine(req.body, price);
+        if (vitrine.error) return res.status(400).json({ erro: vitrine.error });
+        const categoria = vitrine.tags?.[0] ?? String(category ?? '').trim();
+        if (!categoria) return res.status(400).json({ erro: 'Escolha pelo menos uma etiqueta' });
+
         await garantirColunaMakerworld();
         await garantirColunaGramas();
         await garantirImagemOpcional();
+        await garantirEstruturaVitrine();
         const [result] = await db.query(
             `INSERT INTO products (name, \`desc\`, category, price, size, material, colors, makerworld_url,
                                    filament_grams, filament_parts, image)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [name, desc, category, price || null, size, material, colors, makerworldUrl,
+            [name, desc, categoria, price || null, size, material, colors, makerworldUrl,
              filamento.total, filamento.json, file ? file.originalname : null]
         );
 
+        await gravarEtiquetas(db, result.insertId, vitrine.tags ?? [categoria]);
+        await gravarSituacao(db, result.insertId, vitrine.flags, vitrine.promo);
         if (file) await salvarImagem(db, result.insertId, file);
 
         res.status(201).json({ message: "Produto criado", id: result.insertId });
@@ -213,23 +237,32 @@ router.put('/produtos/:id', receberImagem, async (req, res) => {
         const temFilamento = parts !== null;
         const filamento = colunasPartes(parts ?? []);
 
+        const vitrine = lerCamposVitrine(req.body, price);
+        if (vitrine.error) return res.status(400).json({ erro: vitrine.error });
+        // Sem etiquetas no corpo (cliente antigo) vale a categoria enviada; sem nenhuma, mantém
+        const categoria = vitrine.tags?.[0] ?? (String(category ?? '').trim() || null);
+
         await garantirColunaMakerworld();
         await garantirColunaGramas();
+        await garantirEstruturaVitrine();
         const [result] = await db.query(
             `UPDATE products
-                SET name = ?, \`desc\` = ?, category = ?, price = ?,
+                SET name = ?, \`desc\` = ?, category = COALESCE(?, category), price = ?,
                     size = ?, material = ?, colors = ?, makerworld_url = ?,
                     filament_grams = IF(?, ?, filament_grams),
                     filament_parts = IF(?, ?, filament_parts),
                     image = COALESCE(?, image)
               WHERE id = ?`,
-            [name, desc, category, price || null, size, material, colors, makerworldUrl,
+            [name, desc, categoria, price || null, size, material, colors, makerworldUrl,
              temFilamento, filamento.total, temFilamento, filamento.json, image, id]
         );
 
         if (result.affectedRows === 0) {
             return res.status(404).json({ erro: "Produto não encontrado" });
         }
+
+        if (vitrine.tags) await gravarEtiquetas(db, id, vitrine.tags);
+        await gravarSituacao(db, id, vitrine.flags, vitrine.promo);
 
         if (file) await salvarImagem(db, id, file);
 
@@ -245,6 +278,9 @@ router.delete('/produtos/:id', async (req, res) => {
         const { id } = req.params;
 
         await db.query('DELETE FROM product_images WHERE product_id = ?', [id]);
+        await garantirEstruturaVitrine();
+        await db.query('DELETE FROM product_category_links WHERE product_id = ?', [id]);
+        await db.query("DELETE FROM promo_campaign_targets WHERE target_type = 'product' AND target_id = ?", [id]);
 
         const [result] = await db.query(
             `DELETE FROM products
