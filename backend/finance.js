@@ -38,6 +38,20 @@ export function normalizarParcelas(pagamento, valor) {
 
 /* ---------- Tabela ---------- */
 
+// Lucro por unidade de cada produto (vem da Calculadora ou do cadastro).
+// Fica aqui porque o Financeiro usa esse valor para calcular o lucro das vendas.
+let lucroProdutosPronto = null;
+export function garantirLucroProdutos() {
+    if (!lucroProdutosPronto) {
+        lucroProdutosPronto = garantirColuna('products', 'profit', 'DECIMAL(10, 2) NULL')
+            .catch((erro) => {
+                lucroProdutosPronto = null; // tenta de novo na próxima chamada
+                throw erro;
+            });
+    }
+    return lucroProdutosPronto;
+}
+
 // O projeto não tem script de migração, então a tabela se cria sozinha
 // na primeira vez que o Financeiro é usado (precisa de permissão CREATE).
 let tabelaPronta = null;
@@ -92,6 +106,10 @@ export function garantirTabelaFinanceiro() {
             await garantirColuna('finance_entries', 'installments', 'TINYINT UNSIGNED NULL');
             await garantirColuna('orders', 'installments', 'TINYINT UNSIGNED NULL');
             await garantirColuna('orders', 'installment_sequence', 'INT UNSIGNED NOT NULL DEFAULT 0');
+
+            // Lucro de cada receita de pedido (NULL = conta o valor inteiro, como antes)
+            await garantirColuna('finance_entries', 'profit', 'DECIMAL(10, 2) NULL');
+            await garantirLucroProdutos();
         })().catch((erro) => {
             tabelaPronta = null; // tenta de novo na próxima chamada
             throw erro;
@@ -126,6 +144,35 @@ function descricaoDoPedido(pedido) {
 }
 
 /* ---------- Ligação com os pedidos ---------- */
+
+// Lucro de um pedido inteiro, em centavos.
+//  - Item de produto com lucro salvo: o custo do produto (preço − lucro) fica fixo,
+//    então desconto no pedido reduz o lucro e acréscimo aumenta.
+//  - Item avulso ou produto sem lucro salvo: o valor inteiro conta como lucro.
+//  - Diferença entre o total do pedido e a soma dos itens (desconto geral) entra no lucro.
+async function lucroDoPedido(conn, pedido) {
+    const total = centavos(pedido.price);
+    const [itens] = await conn.query(
+        `SELECT i.quantity, i.unit_price, p.price AS product_price, p.profit
+           FROM order_items i
+      LEFT JOIN products p ON p.id = i.product_id
+          WHERE i.order_id = ?`,
+        [pedido.id]
+    );
+    if (!itens.length) return total;
+
+    let receitaItens = 0;
+    let lucroItens = 0;
+    for (const item of itens) {
+        const quantidade = Number(item.quantity) || 0;
+        const unitario = item.unit_price === null ? 0 : centavos(item.unit_price);
+        receitaItens += unitario * quantidade;
+        const temLucro = item.profit !== null && item.product_price !== null;
+        const custo = temLucro ? centavos(item.product_price) - centavos(item.profit) : 0;
+        lucroItens += (unitario - custo) * quantidade;
+    }
+    return lucroItens + (total - receitaItens);
+}
 
 export const centavos = (valor) => Math.round(Number(valor) * 100);
 
@@ -183,14 +230,19 @@ export async function sincronizarReceitas(conn, ids, { atualizar = false } = {})
             await conn.query('DELETE FROM finance_entries WHERE order_id = ?', [pedido.id]);
             continue;
         }
+        // No crédito, o lucro acompanha a parte já recebida
+        const lucroTotal = await lucroDoPedido(conn, pedido);
+        const fatia = valor > 0 ? Math.min(1, valorRecebido / valor) : 1;
+        const lucro = Math.round(lucroTotal * fatia) / 100;
+
         const reescrever = (atualizar || parcelado)
-            ? 'amount = VALUES(amount), description = VALUES(description), entry_date = VALUES(entry_date), payment_method = VALUES(payment_method), installments = VALUES(installments)'
+            ? 'amount = VALUES(amount), profit = VALUES(profit), description = VALUES(description), entry_date = VALUES(entry_date), payment_method = VALUES(payment_method), installments = VALUES(installments)'
             : 'id = id';
         await conn.query(
-            `INSERT INTO finance_entries (type, description, category, amount, entry_date, order_id, payment_method, installments)
-             VALUES ('receita', ?, 'Pedidos', ?, ?, ?, ?, ?)
+            `INSERT INTO finance_entries (type, description, category, amount, profit, entry_date, order_id, payment_method, installments)
+             VALUES ('receita', ?, 'Pedidos', ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE ${reescrever}`,
-            [descricaoDoPedido(pedido), arredondar(valorRecebido), dataRecebimento, pedido.id, pedido.payment_method || null, pedido.installments || null]
+            [descricaoDoPedido(pedido), arredondar(valorRecebido), lucro, dataRecebimento, pedido.id, pedido.payment_method || null, pedido.installments || null]
         );
     }
 }
@@ -258,7 +310,7 @@ router.get('/', async (req, res) => {
         const where = filtros.length ? `WHERE ${filtros.join(' AND ')}` : '';
 
         const [rows] = await db.query(
-            `SELECT id, type, description, category, amount, payment_method, installments,
+            `SELECT id, type, description, category, amount, profit, payment_method, installments,
                     DATE_FORMAT(entry_date, '%Y-%m-%d') AS entry_date, order_id
                FROM finance_entries
                ${where}
@@ -267,20 +319,27 @@ router.get('/', async (req, res) => {
         );
 
         const [totais] = await db.query(
-            `SELECT type, COALESCE(SUM(amount), 0) AS total
+            `SELECT type, COALESCE(SUM(amount), 0) AS total,
+                    COALESCE(SUM(COALESCE(profit, amount)), 0) AS lucro
                FROM finance_entries
                ${where}
            GROUP BY type`,
             params
         );
 
-        const somar = (tipo) => Number(totais.find((t) => t.type === tipo)?.total ?? 0);
+        const somar = (tipo, campo = 'total') => Number(totais.find((t) => t.type === tipo)?.[campo] ?? 0);
         const receitas = arredondar(somar('receita'));
         const despesas = arredondar(somar('despesa'));
+        // Lucro = lucro de cada venda (receita sem lucro salvo conta inteira). Despesas não entram.
+        const lucro = arredondar(somar('receita', 'lucro'));
 
         res.json({
-            entries: rows.map((row) => ({ ...row, amount: Number(row.amount) })),
-            summary: { receitas, despesas, lucro: arredondar(receitas - despesas) }
+            entries: rows.map((row) => ({
+                ...row,
+                amount: Number(row.amount),
+                profit: row.type === 'receita' ? Number(row.profit ?? row.amount) : null
+            })),
+            summary: { receitas, despesas, lucro }
         });
     } catch (erro) {
         console.error(erro);

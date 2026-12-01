@@ -1047,6 +1047,7 @@ function initProductForm() {
         formData.append("tags", JSON.stringify(tags));
         newShowcase.appendTo(formData);
         formData.append("price", document.querySelector("#product-price").value);
+        formData.append("profit", document.querySelector("#product-profit").value);
         formData.append("size", document.querySelector("#product-size").value.trim());
         formData.append("material", document.querySelector("#product-material").value.trim());
         formData.append("makerworld_url", document.querySelector("#product-makerworld").value.trim());
@@ -1097,6 +1098,7 @@ function initActionModals() {
     const nameInput = document.querySelector("#edit-name");
     const description = document.querySelector("#edit-description");
     const price = document.querySelector("#edit-price");
+    const profit = document.querySelector("#edit-profit");
     const size = document.querySelector("#edit-size");
     const material = document.querySelector("#edit-material");
     const makerworld = document.querySelector("#edit-makerworld");
@@ -1117,6 +1119,7 @@ function initActionModals() {
         nameInput.value = produto.name ?? "";
         description.value = produto.desc ?? "";
         price.value = produto.price ?? "";
+        profit.value = produto.profit ?? "";
         hideNewCategoryRow(document.getElementById("edit-tags-new"));
         editTagPicker.set(productTags(produto));
         editShowcase.set(produto);
@@ -1142,6 +1145,7 @@ function initActionModals() {
         setText("product-detail-price", produto.on_sale
             ? `${formatPrice(produto.sale_price)} (de ${formatPrice(produto.price)})`
             : formatPrice(produto.price));
+        setText("product-detail-profit", produto.profit == null ? "Não informado (a venda conta inteira)" : formatPrice(produto.profit));
         setText("product-detail-size", produto.size || "Não informado");
         setText("product-detail-material", produto.material || "Não informado");
 
@@ -1222,6 +1226,7 @@ function initActionModals() {
         formData.append("name", nameInput.value.trim());
         formData.append("desc", description.value.trim());
         formData.append("price", price.value);
+        formData.append("profit", profit.value);
         formData.append("category", tags[0]);
         formData.append("tags", JSON.stringify(tags));
         editShowcase.appendTo(formData);

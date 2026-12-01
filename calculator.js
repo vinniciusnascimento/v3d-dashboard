@@ -5,8 +5,8 @@
      preço = custo × (1 + lucro%) + mão de obra + garantia de falha (5% do filamento)
    Depende de: app.js (escapeHtml, formatPrice), pages.js (content, removeClasses,
                setCurrentRoute), filaments.js (FILAMENTS_API_URL, filamentRequest,
-               filamentName, formatWeight), budgets.js (BUDGET_VALIDITY_DAYS,
-               openBudgetWithPrefill), orders.js (exportOrderQuotePDF)
+               filamentName, formatWeight), budgets.js (BUDGET_VALIDITY_DAYS),
+               app.js/pages.js (productsPage, newFilamentParts), orders.js (exportOrderQuotePDF)
    ============================================================ */
 
 const CALC_HOUR_COST = 0.2;          // R$ por hora de impressão
@@ -120,7 +120,7 @@ function renderCalcResult() {
     if (profitLabel) profitLabel.textContent = `Lucro (${v.profit.toLocaleString("pt-BR")}%)`;
 
     const hasTotal = v.total > 0;
-    document.getElementById("calc-to-budget").disabled = !hasTotal;
+    document.getElementById("calc-to-product").disabled = !hasTotal;
     document.getElementById("calc-pdf").disabled = !hasTotal;
 
     renderSpoolWarning(v.grams);
@@ -196,7 +196,7 @@ function calculatorTemplate() {
 <header class="page-header">
     <div>
         <h1>Calculadora</h1>
-        <p>Calcule o preço de uma impressão e transforme em orçamento.</p>
+        <p>Calcule o preço de uma peça e cadastre como produto, com o lucro salvo.</p>
     </div>
 
     <button type="button" class="btn-cancel" id="calc-clear">
@@ -286,13 +286,13 @@ function calculatorTemplate() {
         <section class="products-section overview-section" aria-labelledby="calc-client-title">
             <div class="overview-section-header">
                 <div>
-                    <h2 id="calc-client-title">Cliente e peça</h2>
-                    <p>Opcional. Vai para o orçamento e para o PDF.</p>
+                    <h2 id="calc-client-title">Peça e cliente</h2>
+                    <p>O nome da peça vira o nome do produto. Cliente e prazo saem só no PDF.</p>
                 </div>
             </div>
 
             <div class="form-group calc-description">
-                <label for="calc-description">O que vai ser impresso</label>
+                <label for="calc-description">Nome da peça</label>
                 <input type="text" id="calc-description" maxlength="200" placeholder="Ex: Vaso decorativo 15 cm, PLA branco">
             </div>
 
@@ -340,12 +340,12 @@ function calculatorTemplate() {
             <strong data-calc="total">R$ 0,00</strong>
         </div>
 
-        <small class="form-hint">Não inclui taxas de marketplace, embalagem nem frete.</small>
+        <small class="form-hint">Não inclui taxas de marketplace, embalagem nem frete. Ao criar o produto, o lucro acima fica salvo nele e é o que conta no Financeiro.</small>
 
         <div class="calc-actions">
-            <button type="button" class="btn-primary" id="calc-to-budget" disabled>
-                <i data-lucide="file-plus"></i>
-                Criar orçamento
+            <button type="button" class="btn-primary" id="calc-to-product" disabled>
+                <i data-lucide="package-plus"></i>
+                Criar produto
             </button>
             <button type="button" class="btn-cancel" id="calc-pdf" disabled>
                 <i data-lucide="file-down"></i>
@@ -440,9 +440,14 @@ function initCalculator() {
         calcField("time").focus();
     });
 
-    document.getElementById("calc-to-budget").addEventListener("click", () => {
-        const { v, description, customer, contact, notes } = calcClientData();
-        openBudgetWithPrefill({ customer, contact, request: description, price: v.total, notes });
+    document.getElementById("calc-to-product").addEventListener("click", () => {
+        const v = calcValues();
+        openProductFromCalculator({
+            name: calcField("description").value.trim(),
+            price: v.total,
+            profit: v.profitValue,
+            grams: v.grams,
+        });
     });
 
     document.getElementById("calc-pdf").addEventListener("click", async (event) => {
@@ -470,6 +475,21 @@ function initCalculator() {
             button.disabled = false;
         }
     });
+}
+
+// Abre Produtos com o cadastro de novo produto já preenchido (nome, preço, lucro e filamento).
+function openProductFromCalculator({ name, price, profit, grams }) {
+    productsPage();
+    const modal = document.getElementById("product-modal");
+    if (!modal) return;
+
+    document.getElementById("product-name").value = name;
+    document.getElementById("product-price").value = price.toFixed(2);
+    document.getElementById("product-profit").value = profit.toFixed(2);
+    if (grams > 0) newFilamentParts.set([grams]);
+
+    modal.hidden = false;
+    document.getElementById(name ? "product-description" : "product-name").focus();
 }
 
 function calculatorPage() {

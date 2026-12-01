@@ -31,13 +31,6 @@ let budgetsRequestId = 0;
 let budgetFilter = "pendente";
 let budgetSearch = "";
 let budgetsEscHandler = null;
-let budgetPrefill = null; // dados vindos da Calculadora para abrir um orçamento novo
-
-// Abre a página de Orçamentos já com o formulário de novo orçamento preenchido.
-function openBudgetWithPrefill(data) {
-    budgetPrefill = data;
-    budgetsPage();
-}
 
 /* ---------- Utilitários ---------- */
 
@@ -591,19 +584,6 @@ function initBudgetModals() {
     }
 
     field("new-budget")?.addEventListener("click", () => openForm());
-
-    if (budgetPrefill) {
-        const data = budgetPrefill;
-        budgetPrefill = null;
-        openForm();
-        field("budget-modal-subtitle").textContent = "Valor e dados vindos da Calculadora. Confira e salve.";
-        field("budget-customer").value = data.customer || "";
-        field("budget-contact").value = data.contact || "";
-        field("budget-request").value = data.request || "";
-        field("budget-price").value = Number(data.price) > 0 ? Number(data.price).toFixed(2) : "";
-        field("budget-notes").value = data.notes || "";
-        if (data.customer) field("budget-request").focus();
-    }
 
     form.addEventListener("submit", async (event) => {
         event.preventDefault();

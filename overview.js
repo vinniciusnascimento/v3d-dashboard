@@ -35,7 +35,7 @@ function overviewPage() {
     const monthName = overviewMonthName.format(today);
 
     const metrics = [
-        ["profit", `Lucro de ${monthName}`, "wallet", "Receitas menos despesas"],
+        ["profit", `Lucro de ${monthName}`, "wallet", "Lucro das vendas do mês"],
         ["open", "Pedidos em andamento", "clipboard-list", "Ainda não concluídos"],
         ["late", "Pedidos atrasados", "alarm-clock", "Com o prazo já vencido"],
     ];
@@ -82,7 +82,7 @@ function overviewPage() {
     <div class="overview-section-header">
         <div>
             <h2 id="overview-profit-title">Lucro dos últimos 6 meses</h2>
-            <p>Quanto sobrou em cada mês, depois de pagar as despesas.</p>
+            <p>Soma do lucro de cada venda no mês. Despesas não entram.</p>
         </div>
     </div>
     <div data-overview="finance" aria-live="polite"></div>
@@ -153,7 +153,7 @@ function overviewListSkeleton() {
 function getOverviewMonths(today) {
     return Array.from({ length: 6 }, (_, index) => {
         const date = new Date(today.getFullYear(), today.getMonth() - 5 + index, 1);
-        return { date, key: localISODate(date).slice(0, 7), income: 0, expense: 0 };
+        return { date, key: localISODate(date).slice(0, 7), income: 0, profit: 0 };
     });
 }
 
@@ -162,12 +162,13 @@ function renderOverviewFinance(page, months, entries) {
     for (const entry of entries) {
         const month = byMonth.get(entry.entry_date.slice(0, 7));
         if (!month) continue;
-        const cents = Math.round(Number(entry.amount) * 100);
-        if (entry.type === "receita") month.income += cents;
-        if (entry.type === "despesa") month.expense += cents;
+        if (entry.type !== "receita") continue;
+        // Lucro salvo da venda; lançamentos antigos ou avulsos contam pelo valor inteiro
+        month.income += Math.round(Number(entry.amount) * 100);
+        month.profit += Math.round(Number(entry.profit ?? entry.amount) * 100);
     }
 
-    const profits = months.map(({ income, expense }) => (income - expense) / 100);
+    const profits = months.map(({ profit }) => profit / 100);
     const currentProfit = profits.at(-1);
     animateNumber(page.querySelector('[data-metric="profit"]'), currentProfit);
     page.querySelector('[data-metric-card="profit"]').classList.toggle("is-negative", currentProfit < 0);
@@ -175,8 +176,8 @@ function renderOverviewFinance(page, months, entries) {
 
     const chart = page.querySelector('[data-overview="finance"]');
     chart.removeAttribute("aria-busy");
-    if (!entries.length) {
-        chart.innerHTML = '<p class="products-empty overview-empty">Nenhum lançamento nos últimos seis meses.</p>';
+    if (!entries.some((entry) => entry.type === "receita")) {
+        chart.innerHTML = '<p class="products-empty overview-empty">Nenhuma venda nos últimos seis meses.</p>';
         return;
     }
 
@@ -189,13 +190,13 @@ function renderOverviewFinance(page, months, entries) {
 
     chart.innerHTML = `
         <div class="overview-columns${bottom < 0 ? " has-loss" : ""}" style="--zero: ${zero}%" role="list" aria-label="Lucro por mês">
-            ${months.map(({ date, key, income, expense }, index) => {
+            ${months.map(({ date, key, income }, index) => {
                 const profit = profits[index];
                 const size = Math.abs(profit) / range * 100;
                 const position = profit < 0 ? zero - size : zero;
                 const isCurrent = index === months.length - 1;
                 return `<div class="overview-col${isCurrent ? " is-current" : ""}" role="listitem" style="--i: ${index}"
-                        aria-label="${overviewMonthLabel.format(date)}: lucro ${formatMoney(profit)}, receitas ${formatMoney(income / 100)}, despesas ${formatMoney(expense / 100)}">
+                        aria-label="${overviewMonthLabel.format(date)}: lucro ${formatMoney(profit)}, vendas ${formatMoney(income / 100)}">
                     <span class="overview-col-value${profit < 0 ? " is-loss" : ""}" aria-hidden="true">${formatOverviewCompact(profit)}</span>
                     <span class="overview-col-plot" aria-hidden="true">
                         <span class="overview-col-bar${profit < 0 ? " is-loss" : ""}" style="bottom: ${position}%; height: ${size}%"></span>

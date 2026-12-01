@@ -131,7 +131,6 @@ function renderFinanceProjections() {
 
     [
         ["finance-income-projected", summary?.receitas],
-        ["finance-profit-projected", summary?.lucro],
     ].forEach(([id, base]) => {
         const element = document.getElementById(id);
         if (!element) return;

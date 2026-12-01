@@ -3,6 +3,7 @@ import db from './db.js';
 import multer from 'multer';
 import financeRouter, {
     garantirTabelaFinanceiro,
+    garantirLucroProdutos,
     sincronizarReceitas,
     desvincularReceita,
     normalizarPagamento,
@@ -137,10 +138,21 @@ function normalizarLinkMakerworld(valor) {
     }
 }
 
+// Lucro por unidade: vazio = sem lucro salvo (null); sem o campo = undefined; inválido = NaN
+function lerLucro(valor) {
+    if (valor === undefined) return undefined;
+    const texto = String(valor ?? '').trim();
+    if (!texto) return null;
+    const numero = Number(texto);
+    if (!Number.isFinite(numero) || numero < 0 || numero > 99999999) return NaN;
+    return Math.round(numero * 100) / 100;
+}
+
 router.get('/produtos', async (req, res) => {
     try {
         await garantirColunaMakerworld();
         await garantirColunaGramas();
+        await garantirLucroProdutos();
         await garantirEstruturaVitrine();
         const [produtos] = await db.query(
             `SELECT p.*, (pi.product_id IS NOT NULL) AS has_image
@@ -195,16 +207,19 @@ router.post("/produtos", receberImagem, async (req, res) => {
         if (vitrine.error) return res.status(400).json({ erro: vitrine.error });
         const categoria = vitrine.tags?.[0] ?? String(category ?? '').trim();
         if (!categoria) return res.status(400).json({ erro: 'Escolha pelo menos uma etiqueta' });
+        const lucro = lerLucro(req.body.profit) ?? null;
+        if (Number.isNaN(lucro)) return res.status(400).json({ erro: 'Informe um lucro válido (zero ou mais)' });
 
         await garantirColunaMakerworld();
         await garantirColunaGramas();
+        await garantirLucroProdutos();
         await garantirImagemOpcional();
         await garantirEstruturaVitrine();
         const [result] = await db.query(
-            `INSERT INTO products (name, \`desc\`, category, price, size, material, colors, makerworld_url,
+            `INSERT INTO products (name, \`desc\`, category, price, profit, size, material, colors, makerworld_url,
                                    filament_grams, filament_parts, image)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [name, desc, categoria, price || null, size, material, colors, makerworldUrl,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [name, desc, categoria, price || null, lucro, size, material, colors, makerworldUrl,
              filamento.total, filamento.json, file ? file.originalname : null]
         );
 
@@ -241,19 +256,26 @@ router.put('/produtos/:id', receberImagem, async (req, res) => {
         if (vitrine.error) return res.status(400).json({ erro: vitrine.error });
         // Sem etiquetas no corpo (cliente antigo) vale a categoria enviada; sem nenhuma, mantém
         const categoria = vitrine.tags?.[0] ?? (String(category ?? '').trim() || null);
+        // Sem o campo (cliente antigo) o lucro atual é mantido
+        const lucro = lerLucro(req.body.profit);
+        if (Number.isNaN(lucro)) return res.status(400).json({ erro: 'Informe um lucro válido (zero ou mais)' });
+        const temLucro = lucro !== undefined;
 
         await garantirColunaMakerworld();
         await garantirColunaGramas();
+        await garantirLucroProdutos();
         await garantirEstruturaVitrine();
         const [result] = await db.query(
             `UPDATE products
                 SET name = ?, \`desc\` = ?, category = COALESCE(?, category), price = ?,
+                    profit = IF(?, ?, profit),
                     size = ?, material = ?, colors = ?, makerworld_url = ?,
                     filament_grams = IF(?, ?, filament_grams),
                     filament_parts = IF(?, ?, filament_parts),
                     image = COALESCE(?, image)
               WHERE id = ?`,
-            [name, desc, categoria, price || null, size, material, colors, makerworldUrl,
+            [name, desc, categoria, price || null, temLucro, temLucro ? lucro : null,
+             size, material, colors, makerworldUrl,
              temFilamento, filamento.total, temFilamento, filamento.json, image, id]
         );
 

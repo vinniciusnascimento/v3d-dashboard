@@ -259,6 +259,11 @@ const productsTemplate = `
                         </div>
 
                         <div class="form-group">
+                            <label for="product-profit">Lucro por unidade (R$)</label>
+                            <input type="number" id="product-profit" min="0" step="0.01" placeholder="Venda conta inteira">
+                        </div>
+
+                        <div class="form-group">
                             <label for="product-size">Tamanho</label>
                             <input type="text" id="product-size" placeholder="Ex: 10 x 5 cm" maxlength="60">
                         </div>
@@ -358,6 +363,11 @@ const productsTemplate = `
                         <div class="form-group">
                             <label for="edit-price">Preço (R$)</label>
                             <input type="number" id="edit-price" min="0" step="0.01" placeholder="0,00">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="edit-profit">Lucro por unidade (R$)</label>
+                            <input type="number" id="edit-profit" min="0" step="0.01" placeholder="Venda conta inteira">
                         </div>
 
                         <div class="form-group">
@@ -496,6 +506,10 @@ const productsTemplate = `
                     <div class="order-detail-item">
                         <dt>Preço</dt>
                         <dd id="product-detail-price"></dd>
+                    </div>
+                    <div class="order-detail-item">
+                        <dt>Lucro por unidade</dt>
+                        <dd id="product-detail-profit"></dd>
                     </div>
                     <div class="order-detail-item">
                         <dt>Tamanho</dt>
@@ -954,8 +968,7 @@ function financePage() {
             <span class="overview-stat-label">Lucro</span>
         </div>
         <strong class="overview-stat-value" id="finance-profit">R$ 0,00</strong>
-        <small class="overview-stat-caption">O que sobrou</small>
-        <small class="finance-projected" id="finance-profit-projected" hidden>Com o que falta receber: <strong>R$ 0,00</strong></small>
+        <small class="overview-stat-caption">Lucro das vendas, sem descontar despesas</small>
     </div>
 </section>
 
