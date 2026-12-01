@@ -5109,6 +5109,15 @@ html.modal-open body {
   font-size: 14px;
 }
 
+.calc-breakdown div[hidden] { display: none; }
+
+/* "Você recebe" separa o preço direto das taxas da Shopee */
+.calc-breakdown div[data-shopee-row]:has(dd[data-calc="direct"]) {
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  font-weight: 600;
+}
+
 .calc-breakdown dt { color: var(--text-muted); }
 .calc-breakdown dd { margin: 0; font-variant-numeric: tabular-nums; }
 

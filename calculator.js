@@ -13,8 +13,17 @@ const CALC_HOUR_COST = 0.2;          // R$ por hora de impressão
 const CALC_FAILURE_RATE = 0.05;      // garantia de falha: 5% sobre o custo do filamento
 const CALC_STORAGE_KEY = "v3d-calculadora";
 
+// Taxas da Shopee por faixa de preço do produto (desde 1º de outubro de 2026).
+// Acima de R$ 499,99 usa a última faixa.
+const SHOPEE_FEES = [
+    { min: 0,   max: 79.99,    rate: 0.20, fixed: 4.5 },
+    { min: 80,  max: 99.99,    rate: 0.14, fixed: 16 },
+    { min: 100, max: 199.99,   rate: 0.14, fixed: 20 },
+    { min: 200, max: Infinity, rate: 0.14, fixed: 26 },
+];
+
 // Campos guardados no navegador (para não perder a conta ao trocar de página)
-const CALC_FIELDS = ["time", "grams", "kg-price", "profit", "labor", "description", "customer", "contact", "delivery"];
+const CALC_FIELDS = ["time", "grams", "kg-price", "profit", "labor", "description", "customer", "contact", "delivery", "channel"];
 
 let calcAdds = [];        // [{ id, name, price, quantity }]
 let calcSpools = [];      // carretéis do estoque com preço
@@ -33,6 +42,19 @@ function calcNumber(id) {
     return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
+// Menor preço de anúncio na Shopee que, tirando comissão e taxa fixa, deixa "net" para você.
+function shopeePrice(net) {
+    if (!(net > 0)) return null;
+    for (const fee of SHOPEE_FEES) {
+        const price = Math.ceil(((net + fee.fixed) / (1 - fee.rate)) * 100) / 100;
+        if (price >= fee.min && price <= fee.max) {
+            const commission = calcRound(price * fee.rate);
+            return { price, commission, fixed: fee.fixed, rate: fee.rate };
+        }
+    }
+    return null;
+}
+
 function calcValues() {
     const hours = calcNumber("time");
     const grams = calcNumber("grams");
@@ -48,9 +70,12 @@ function calcValues() {
     const cost = calcRound(filamentCost + printCost + addsCost);
     const withProfit = calcRound(cost * (1 + profit / 100));
     const profitValue = calcRound(withProfit - cost);
-    const total = calcRound(withProfit + labor + failure);
+    const direct = calcRound(withProfit + labor + failure);
 
-    return { hours, grams, kgPrice, profit, labor, printCost, filamentCost, failure, addsCost, cost, profitValue, total };
+    const shopee = calcField("channel")?.value === "shopee" ? shopeePrice(direct) : null;
+    const total = shopee ? shopee.price : direct;
+
+    return { hours, grams, kgPrice, profit, labor, printCost, filamentCost, failure, addsCost, cost, profitValue, direct, shopee, total };
 }
 
 /* ---------- Guardar / restaurar ---------- */
@@ -115,6 +140,20 @@ function renderCalcResult() {
     set("labor", v.labor);
     set("failure", v.failure);
     set("total", v.total);
+
+    const isShopee = calcField("channel").value === "shopee";
+    document.querySelectorAll("[data-shopee-row]").forEach((row) => { row.hidden = !isShopee; });
+    set("direct", v.direct);
+    set("shopee-commission", v.shopee?.commission ?? 0);
+    set("shopee-fixed", v.shopee?.fixed ?? 0);
+    const commissionLabel = document.getElementById("calc-shopee-commission-label");
+    if (commissionLabel) commissionLabel.textContent = v.shopee
+        ? `Comissão Shopee (${Math.round(v.shopee.rate * 100)}%)`
+        : "Comissão Shopee";
+    document.getElementById("calc-total-label").textContent = isShopee ? "Preço na Shopee" : "Preço final";
+    document.getElementById("calc-fees-hint").textContent = isShopee
+        ? "Preço para anunciar na Shopee: já descontadas a comissão e a taxa fixa, sobra para você o mesmo valor da venda direta. Não inclui embalagem nem frete."
+        : "Não inclui taxas de marketplace, embalagem nem frete.";
 
     const profitLabel = document.getElementById("calc-profit-label");
     if (profitLabel) profitLabel.textContent = `Lucro (${v.profit.toLocaleString("pt-BR")}%)`;
@@ -190,6 +229,9 @@ function calculatorTemplate() {
         ["profit", "Lucro", "calc-profit-label"],
         ["labor", "Mão de obra"],
         ["failure", "Garantia de falha (5%)"],
+        ["direct", "Você recebe", null, true],
+        ["shopee-commission", "Comissão Shopee", "calc-shopee-commission-label", true],
+        ["shopee-fixed", "Taxa fixa Shopee", null, true],
     ];
 
     return `
@@ -316,6 +358,14 @@ function calculatorTemplate() {
     <aside class="products-section calc-summary" aria-labelledby="calc-summary-title">
         <h2 id="calc-summary-title">Preço</h2>
 
+        <div class="form-group calc-channel">
+            <label for="calc-channel">Onde vai vender</label>
+            <select id="calc-channel">
+                <option value="">Venda direta</option>
+                <option value="shopee">Shopee</option>
+            </select>
+        </div>
+
         <div class="calc-grid calc-margin">
             <div class="form-group">
                 <label for="calc-profit">Lucro (%)</label>
@@ -328,19 +378,19 @@ function calculatorTemplate() {
         </div>
 
         <dl class="calc-breakdown">
-            ${breakdown.map(([key, label, id]) => `
-            <div>
+            ${breakdown.map(([key, label, id, shopeeOnly]) => `
+            <div${shopeeOnly ? " data-shopee-row hidden" : ""}>
                 <dt${id ? ` id="${id}"` : ""}>${label}</dt>
                 <dd data-calc="${key}">R$ 0,00</dd>
             </div>`).join("")}
         </dl>
 
         <div class="calc-total" aria-live="polite">
-            <span>Preço final</span>
+            <span id="calc-total-label">Preço final</span>
             <strong data-calc="total">R$ 0,00</strong>
         </div>
 
-        <small class="form-hint">Não inclui taxas de marketplace, embalagem nem frete. Ao criar o produto, o lucro acima fica salvo nele e é o que conta no Financeiro.</small>
+        <small class="form-hint"><span id="calc-fees-hint">Não inclui taxas de marketplace, embalagem nem frete.</span> Ao criar o produto, o lucro acima fica salvo nele e é o que conta no Financeiro.</small>
 
         <div class="calc-actions">
             <button type="button" class="btn-primary" id="calc-to-product" disabled>
@@ -385,6 +435,8 @@ function initCalculator() {
             if (!addForm.contains(input)) renderCalcResult();
         });
     });
+
+    calcField("channel").addEventListener("change", renderCalcResult);
 
     calcField("spool").addEventListener("change", (event) => {
         const spool = calcSpools.find((s) => String(s.id) === event.target.value);
@@ -434,6 +486,7 @@ function initCalculator() {
     document.getElementById("calc-clear").addEventListener("click", () => {
         document.querySelectorAll(".calc-layout input").forEach((input) => { input.value = ""; });
         calcField("spool").value = "";
+        calcField("channel").value = "";
         calcAdds = [];
         renderCalcAdds();
         renderCalcResult();
