@@ -5256,3 +5256,12 @@ button.order-flag:disabled { opacity: 0.6; cursor: wait; }
 .complete-modal .modal-footer button { display: inline-flex; align-items: center; gap: 8px; }
 .complete-modal .modal-footer button svg { width: 16px; height: 16px; }
 .complete-modal .modal-footer button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Pedidos entregues (arquivados) */
+.archived-modal { max-width: 920px; }
+.archived-modal .form-body { gap: 16px; }
+.archived-items { white-space: normal; font-size: 13px; color: var(--text-muted); }
+.archived-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.archived-actions .btn-cancel { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; padding: 8px 12px; font-size: 13px; }
+.archived-actions svg { width: 16px; height: 16px; }
+.archived-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }

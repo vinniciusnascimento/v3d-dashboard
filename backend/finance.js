@@ -128,7 +128,13 @@ export function garantirTabelaFinanceiro() {
    Um pedido só fica em "concluido" quando está pago e entregue.
    - paid_at: dia em que o pagamento foi recebido (Pix, débito, dinheiro).
      No crédito vale a soma das parcelas pagas.
-   - delivered_at: dia em que o pedido foi entregue. */
+   - delivered_at: dia em que o pedido foi entregue.
+   - completed_at: quando o pedido entrou em "concluido".
+   - archived_at: quando saiu do quadro (1 dia depois de concluído, pago
+     e entregue). Fica no histórico "Pedidos entregues". */
+
+// Tempo que um pedido concluído (pago e entregue) fica no quadro
+export const HORAS_ATE_ARQUIVAR = 24;
 
 export const ETAPAS_PEDIDO = ['aguardando', 'imprimindo', 'finalizacao', 'pronto', 'concluido'];
 
@@ -147,6 +153,14 @@ async function garantirEntregaPagamento() {
         primeiraVez = false;
     }
     await garantirColuna('orders', 'delivered_at', 'DATE NULL');
+    await garantirColuna('orders', 'archived_at', 'DATETIME NULL');
+    try {
+        await db.query('ALTER TABLE orders ADD COLUMN completed_at DATETIME NULL');
+        // Pedidos que já estavam concluídos: contam desde a última alteração
+        await db.query("UPDATE orders SET completed_at = updated_at WHERE status = 'concluido'");
+    } catch (erro) {
+        if (erro.code !== 'ER_DUP_FIELDNAME') throw erro;
+    }
     if (!primeiraVez) return;
 
     // Uma vez só: pedidos já concluídos contam como entregues, e os que não são
@@ -163,6 +177,44 @@ async function garantirEntregaPagamento() {
     await garantirTabelaItens();
     const [pedidos] = await db.query("SELECT id FROM orders WHERE payment_method = 'credito'");
     await sincronizarReceitas(db, pedidos.map((p) => p.id));
+}
+
+// Arquiva os pedidos que estão em "concluido" há mais de um dia, pagos e entregues.
+// Roda sempre que os pedidos são listados (não há tarefa agendada na Vercel).
+export async function arquivarConcluidos(conn) {
+    const [candidatos] = await conn.query(
+        `SELECT * FROM orders
+          WHERE status = 'concluido' AND archived_at IS NULL
+            AND completed_at IS NOT NULL
+            AND completed_at <= NOW() - INTERVAL ? HOUR`,
+        [HORAS_ATE_ARQUIVAR]
+    );
+    if (!candidatos.length) return 0;
+
+    await anexarSituacao(conn, candidatos);
+    const prontos = candidatos.filter((p) => p.is_paid && p.is_delivered).map((p) => p.id);
+    if (prontos.length) {
+        await conn.query('UPDATE orders SET archived_at = NOW() WHERE id IN (?) AND archived_at IS NULL', [prontos]);
+    }
+    return prontos.length;
+}
+
+// Pedido concluído que deixou de estar pago ou entregue volta para "pronto"
+// (e para o quadro, se estava arquivado).
+export async function reabrirSeIncompleto(conn, id) {
+    const [[pedido]] = await conn.query('SELECT * FROM orders WHERE id = ?', [id]);
+    if (!pedido || pedido.status !== 'concluido') return false;
+    await anexarSituacao(conn, [pedido]);
+    if (pedido.is_paid && pedido.is_delivered) return false;
+
+    const [[{ fim }]] = await conn.query(
+        "SELECT COALESCE(MAX(position), -1) + 1 AS fim FROM orders WHERE status = 'pronto' AND archived_at IS NULL"
+    );
+    await conn.query(
+        "UPDATE orders SET status = 'pronto', position = ?, completed_at = NULL, archived_at = NULL WHERE id = ?",
+        [fim, id]
+    );
+    return true;
 }
 
 // Quanto já entrou de cada pedido e se ele está pago / entregue.

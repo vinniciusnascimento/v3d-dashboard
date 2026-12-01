@@ -844,7 +844,8 @@ async function loadFinanceInstallmentOrders(quiet = false) {
         if (receivables) showSkeleton(receivables, financeTableSkeleton(3));
     }
     try {
-        const response = await apiFetch(ORDERS_API_URL);
+        // Inclui os pedidos entregues (arquivados): as parcelas deles continuam aqui
+        const response = await apiFetch(`${ORDERS_API_URL}?arquivados=1`);
         if (!response.ok) throw new Error('Não foi possível carregar os pedidos parcelados.');
         const orders = await response.json();
         if (requestId !== financeInstallmentOrdersRequestId || !container.isConnected) return;

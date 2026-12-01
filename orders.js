@@ -202,6 +202,161 @@ async function handleIncompleteCompletion(order) {
     }
 }
 
+/* ---------- Pedidos entregues (arquivados) ---------- */
+
+let archivedOrders = [];
+let archivedPage = 1;
+const ARCHIVED_PAGE_SIZE = 10;
+
+function formatArchivedDate(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    return isNaN(date) ? "—" : date.toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" }).replace(".", "");
+}
+
+function renderArchivedOrders() {
+    const list = document.getElementById("archived-orders-list");
+    if (!list) return;
+
+    const term = document.getElementById("search-archived-orders").value.trim().toLowerCase();
+    const filtered = archivedOrders.filter((order) => !term || [
+        formatOrderNumber(order.number), order.customer,
+        ...orderItemsOf(order).map((item) => item.name),
+    ].some((text) => String(text || "").toLowerCase().includes(term)));
+
+    if (!filtered.length) {
+        list.innerHTML = `<p class="products-empty">${archivedOrders.length ? "Nenhum pedido encontrado." : "Nenhum pedido entregue ainda."}</p>`;
+        return;
+    }
+
+    const totalPages = Math.max(1, Math.ceil(filtered.length / ARCHIVED_PAGE_SIZE));
+    archivedPage = Math.min(Math.max(1, archivedPage), totalPages);
+    const start = (archivedPage - 1) * ARCHIVED_PAGE_SIZE;
+    const page = filtered.slice(start, start + ARCHIVED_PAGE_SIZE);
+
+    list.innerHTML = `
+        <div class="table-wrapper">
+            <table class="products-table table-cards archived-table">
+                <thead>
+                    <tr>
+                        <th>Pedido</th>
+                        <th>Cliente</th>
+                        <th>Itens</th>
+                        <th>Entregue</th>
+                        <th class="finance-th-amount">Valor</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${page.map((order) => `
+                        <tr>
+                            <td data-label="Pedido">${formatOrderNumber(order.number)}</td>
+                            <td class="cell-title">${escapeHtml(order.customer)}</td>
+                            <td data-label="Itens" class="archived-items">${orderItemsOf(order).map((item) => `${Number(item.quantity)}× ${escapeHtml(item.name)}`).join("<br>")}</td>
+                            <td data-label="Entregue">${order.delivered_at ? formatFinanceDate(order.delivered_at) : "—"}</td>
+                            <td class="cell-amount" data-label="Valor">${formatPrice(order.price)}</td>
+                            <td class="cell-actions">
+                                <div class="archived-actions">
+                                    <button type="button" class="order-edit" data-archived-pdf="${order.id}" aria-label="Gerar PDF do pedido ${formatOrderNumber(order.number)}" title="Gerar PDF">
+                                        <i data-lucide="file-down"></i>
+                                    </button>
+                                    <button type="button" class="btn-cancel" data-unarchive="${order.id}">
+                                        <i data-lucide="undo-2"></i>
+                                        Voltar ao quadro
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>`).join("")}
+                </tbody>
+            </table>
+        </div>
+        <div class="table-footer archived-footer">
+            <span role="status">${start + 1}–${start + page.length} de ${filtered.length} ${filtered.length === 1 ? "pedido" : "pedidos"}</span>
+            <nav class="finance-pagination" aria-label="Páginas dos pedidos entregues"${filtered.length <= ARCHIVED_PAGE_SIZE ? " hidden" : ""}>
+                <button type="button" class="btn-cancel" id="archived-previous-page" data-archived-step="-1"${archivedPage === 1 ? " disabled" : ""}>Anterior</button>
+                <span>Página ${archivedPage} de ${totalPages}</span>
+                <button type="button" class="btn-cancel" id="archived-next-page" data-archived-step="1"${archivedPage === totalPages ? " disabled" : ""}>Próxima</button>
+            </nav>
+        </div>`;
+    lucide.createIcons();
+}
+
+async function loadArchivedOrders() {
+    const list = document.getElementById("archived-orders-list");
+    if (!list) return;
+    showSkeleton(list, Array.from({ length: 3 }, () => `<p>${skeletonLine("skeleton-medium")}</p>`).join(""));
+    try {
+        const response = await apiFetch(`${ORDERS_API_URL}/arquivados`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        archivedOrders = await response.json();
+        if (!list.isConnected) return;
+        list.removeAttribute("aria-busy");
+        renderArchivedOrders();
+    } catch (erro) {
+        console.error("Erro ao carregar pedidos entregues:", erro);
+        if (!list.isConnected) return;
+        list.removeAttribute("aria-busy");
+        list.innerHTML = '<p class="products-empty" role="alert">Não foi possível carregar os pedidos entregues.</p>';
+    }
+}
+
+function initArchivedOrders() {
+    const modal = document.getElementById("archived-orders-modal");
+    const openButton = document.getElementById("open-archived-orders");
+    const list = document.getElementById("archived-orders-list");
+    const search = document.getElementById("search-archived-orders");
+    if (!modal || !openButton) return;
+
+    const close = () => { modal.hidden = true; };
+    modal.querySelectorAll("[data-close-modal]").forEach((button) => button.addEventListener("click", close));
+    modal.addEventListener("click", (event) => { if (event.target === modal) close(); });
+    modal.addEventListener("keydown", (event) => { if (event.key === "Escape") close(); });
+
+    openButton.addEventListener("click", () => {
+        search.value = "";
+        archivedPage = 1;
+        modal.hidden = false;
+        loadArchivedOrders();
+    });
+
+    search.addEventListener("input", () => {
+        archivedPage = 1;
+        renderArchivedOrders();
+    });
+
+    list.addEventListener("click", async (event) => {
+        const step = event.target.closest("[data-archived-step]");
+        if (step && !step.disabled) {
+            archivedPage += Number(step.dataset.archivedStep);
+            renderArchivedOrders();
+            const same = document.getElementById(step.id);
+            (same && !same.disabled ? same : list.querySelector("[data-archived-step]:not(:disabled)"))?.focus();
+            return;
+        }
+
+        const pdf = event.target.closest("[data-archived-pdf]");
+        if (pdf) {
+            const order = archivedOrders.find((o) => String(o.id) === pdf.dataset.archivedPdf);
+            if (order) exportOrderQuotePDF(order);
+            return;
+        }
+
+        const unarchive = event.target.closest("[data-unarchive]");
+        if (!unarchive || unarchive.disabled) return;
+        unarchive.disabled = true;
+        try {
+            const response = await apiFetch(`${ORDERS_API_URL}/${unarchive.dataset.unarchive}/desarquivar`, { method: "PUT" });
+            if (!response.ok) throw new Error();
+            archivedOrders = archivedOrders.filter((o) => String(o.id) !== unarchive.dataset.unarchive);
+            renderArchivedOrders();
+            loadOrders();
+        } catch {
+            alert("Não foi possível voltar o pedido para o quadro.");
+            unarchive.disabled = false;
+        }
+    });
+}
+
 function initOrderFlags() {
     const board = document.getElementById("orders-board");
     if (!board) return;
@@ -2276,6 +2431,7 @@ function initOrdersPage() {
     initOrdersDragAndDrop();
     initOrderStatusSelect();
     initOrderFlags();
+    initArchivedOrders();
     initOrderModals();
     initOrderEditModal();
     initOrderDetailModal();

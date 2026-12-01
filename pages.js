@@ -571,10 +571,16 @@ function ordersPage() {
         <p>Arraste os pedidos entre as etapas. Só vai para Concluído o que já foi pago e entregue.</p>
     </div>
 
-    <button type="button" class="btn-primary" id="new-order">
-        <i data-lucide="plus"></i>
-        Novo pedido
-    </button>
+    <div class="finance-header-actions">
+        <button type="button" class="btn-cancel" id="open-archived-orders">
+            <i data-lucide="archive"></i>
+            Entregues
+        </button>
+        <button type="button" class="btn-primary" id="new-order">
+            <i data-lucide="plus"></i>
+            Novo pedido
+        </button>
+    </div>
 </header>
 
 <!-- Quadro -->
@@ -632,9 +638,33 @@ function ordersPage() {
             </div>
             <span class="column-count">0</span>
         </div>
+        <p class="column-hint">Pagos e entregues. Saem do quadro 1 dia depois e vão para “Entregues”.</p>
         <div class="order-list" data-status="concluido"></div>
     </div>
 </section>
+
+<!-- Histórico: pedidos entregues (arquivados) -->
+<div class="modal-overlay" id="archived-orders-modal" hidden>
+    <div class="product-modal archived-modal" role="dialog" aria-modal="true" aria-labelledby="archived-orders-title">
+        <div class="modal-header">
+            <div>
+                <h2 id="archived-orders-title">Pedidos entregues</h2>
+                <p>Pagos e entregues. Saíram do quadro 1 dia depois de concluídos.</p>
+            </div>
+            <button type="button" class="icon-button" data-close-modal aria-label="Fechar">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+        <div class="form-body">
+            <div class="search-box">
+                <i data-lucide="search"></i>
+                <input type="search" id="search-archived-orders" aria-label="Buscar pedidos entregues"
+                    placeholder="Buscar por cliente, produto ou número (ex: #012)...">
+            </div>
+            <div id="archived-orders-list" aria-live="polite"></div>
+        </div>
+    </div>
+</div>
 
 <!-- Modal de novo pedido -->
 <div class="modal-overlay" id="order-modal" hidden>
