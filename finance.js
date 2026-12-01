@@ -753,7 +753,7 @@ function installmentBadge(summary) {
 
 // Quanto ainda falta receber de um pedido:
 //  - crédito: o saldo das parcelas (pagas a qualquer momento, mesmo antes de concluir)
-//  - demais formas: o valor inteiro, até o pedido ser concluído (é quando a receita entra)
+//  - demais formas: o valor inteiro, até o pagamento ser marcado no card do pedido
 function orderReceivable(order) {
     const total = Number(order.price) || 0;
     if (total <= 0) return { total: 0, received: 0, pending: 0 };
@@ -765,7 +765,7 @@ function orderReceivable(order) {
         return { total, received, pending };
     }
 
-    const received = order.status === 'concluido' ? total : 0;
+    const received = order.paid_at ? total : 0;
     return { total, received, pending: total - received };
 }
 

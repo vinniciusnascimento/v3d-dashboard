@@ -568,7 +568,7 @@ function ordersPage() {
 <header class="page-header">
     <div>
         <h1>Pedidos</h1>
-        <p>Arraste os pedidos entre as etapas para acompanhar a produção.</p>
+        <p>Arraste os pedidos entre as etapas. Só vai para Concluído o que já foi pago e entregue.</p>
     </div>
 
     <button type="button" class="btn-primary" id="new-order">
@@ -610,6 +610,18 @@ function ordersPage() {
             <span class="column-count">0</span>
         </div>
         <div class="order-list" data-status="finalizacao"></div>
+    </div>
+
+    <div class="order-column" data-status="pronto">
+        <div class="column-header">
+            <div class="column-title">
+                <span class="column-dot"></span>
+                <h2>Entrega e pagamento</h2>
+            </div>
+            <span class="column-count">0</span>
+        </div>
+        <p class="column-hint">Prontos. Falta entregar ou receber.</p>
+        <div class="order-list" data-status="pronto"></div>
     </div>
 
     <div class="order-column" data-status="concluido">
@@ -859,8 +871,12 @@ function ordersPage() {
                     <dd id="order-detail-stage"></dd>
                 </div>
                 <div class="order-detail-item">
-                    <dt>Forma de pagamento</dt>
+                    <dt>Pagamento</dt>
                     <dd id="order-detail-payment"></dd>
+                </div>
+                <div class="order-detail-item">
+                    <dt>Entrega</dt>
+                    <dd id="order-detail-delivery"></dd>
                 </div>
             </dl>
 
@@ -1026,7 +1042,7 @@ function financePage() {
     <div class="overview-section-header">
         <div>
             <h2>Parcelas dos pedidos</h2>
-            <p>Pedidos pagos no crédito. A receita entra aqui quando o pedido é concluído.</p>
+            <p>Pedidos pagos no crédito. Cada parcela paga já entra como receita.</p>
         </div>
     </div>
     <div id="finance-order-installments" aria-live="polite"></div>

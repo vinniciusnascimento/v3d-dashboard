@@ -34,7 +34,7 @@ function formatDeadline(date) {
 
 function isOverdue(order) {
     const deadline = parseDeadline(order.deadline);
-    if (!deadline || order.status === "concluido") return false;
+    if (!deadline || order.status === "concluido" || order.delivered_at) return false;
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -48,8 +48,194 @@ const ORDER_STATUSES = [
     { value: "aguardando", label: "Aguardando" },
     { value: "imprimindo", label: "Imprimindo" },
     { value: "finalizacao", label: "Finalização" },
+    { value: "pronto", label: "Entrega e pagamento" },
     { value: "concluido", label: "Concluído" },
 ];
+
+// Etapas em que já faz sentido marcar a entrega
+const DELIVERY_STAGES = ["finalizacao", "pronto", "concluido"];
+
+/* ---------- Pagamento e entrega ----------
+   Concluído = pago e entregue. O que falta aparece no card. */
+
+function isOrderComplete(order) {
+    return Boolean(order.is_paid && order.is_delivered);
+}
+
+function orderFlagsHtml(order) {
+    const isCredit = order.payment_method === "credito";
+    const total = Number(order.price) || 0;
+
+    const paid = isCredit
+        ? `<span class="order-flag" data-state="${order.is_paid ? "done" : "pending"}"
+                title="No crédito, o pagamento vem das parcelas (Financeiro > Parcelas dos pedidos)">
+                <i data-lucide="${order.is_paid ? "circle-check" : "credit-card"}"></i>
+                ${order.is_paid ? "Pago" : `Recebido ${formatPrice(order.received || 0)} de ${formatPrice(total)}`}
+           </span>`
+        : `<button type="button" class="order-flag" data-flag="paid" data-id="${order.id}" data-state="${order.is_paid ? "done" : "pending"}"
+                aria-pressed="${order.is_paid}" title="${order.is_paid ? "Desmarcar pagamento" : "Marcar como pago"}">
+                <i data-lucide="${order.is_paid ? "circle-check" : "circle-dollar-sign"}"></i>
+                ${order.is_paid ? "Pago" : "A receber"}
+           </button>`;
+
+    const delivered = DELIVERY_STAGES.includes(order.status)
+        ? `<button type="button" class="order-flag" data-flag="delivered" data-id="${order.id}" data-state="${order.is_delivered ? "done" : "pending"}"
+                aria-pressed="${order.is_delivered}" title="${order.is_delivered ? "Desmarcar entrega" : "Marcar como entregue"}">
+                <i data-lucide="${order.is_delivered ? "circle-check" : "truck"}"></i>
+                ${order.is_delivered ? "Entregue" : "A entregar"}
+           </button>`
+        : "";
+
+    return `<div class="order-flags">${paid}${delivered}</div>`;
+}
+
+function replaceOrder(updated) {
+    const index = allOrders.findIndex((o) => String(o.id) === String(updated.id));
+    if (index === -1) allOrders.push(updated);
+    else allOrders[index] = updated;
+}
+
+async function updateOrderSituation(id, body) {
+    const response = await apiFetch(`${ORDERS_API_URL}/${id}/situacao`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(data?.erro || "Não foi possível atualizar o pedido.");
+    replaceOrder(data);
+    renderOrders();
+    return data;
+}
+
+// Aviso ao tentar concluir um pedido sem pagamento ou entrega.
+// Resolve "concluir" (marcou o que faltava), "pronto" ou null (cancelou).
+function askBeforeCompleting(order) {
+    return new Promise((resolve) => {
+        const isCredit = order.payment_method === "credito";
+        const total = Number(order.price) || 0;
+        const missingCredit = isCredit && !order.is_paid;
+
+        const overlay = document.createElement("div");
+        overlay.className = "modal-overlay";
+        overlay.hidden = true; // modals.js cuida do foco ao mudar o "hidden"
+        overlay.innerHTML = `
+            <div class="product-modal confirm-modal complete-modal" role="dialog" aria-modal="true" aria-labelledby="complete-title" aria-describedby="complete-text">
+                <div class="confirm-body">
+                    <div class="confirm-icon complete-icon"><i data-lucide="clipboard-check"></i></div>
+                    <h2 id="complete-title">Falta pouco para concluir</h2>
+                    <p id="complete-text">O pedido ${formatOrderNumber(order.number)} de ${escapeHtml(order.customer)} só vai para Concluído quando estiver pago e entregue.</p>
+
+                    <ul class="complete-checklist">
+                        ${order.is_paid
+                            ? `<li class="is-done"><i data-lucide="circle-check"></i>Pagamento recebido</li>`
+                            : missingCredit
+                                ? `<li class="is-blocked"><i data-lucide="credit-card"></i>
+                                       <span>Faltam ${formatPrice(Math.max(0, total - (order.received || 0)))} das parcelas.
+                                       Registre em Financeiro &gt; Parcelas dos pedidos.</span></li>`
+                                : `<li><label><input type="checkbox" data-check="paid">
+                                       <span>Pagamento recebido${total > 0 ? ` (${formatPrice(total)}${order.payment_method ? ` · ${escapeHtml(paymentLabel(order.payment_method))}` : ""})` : ""}</span>
+                                   </label></li>`}
+                        ${order.is_delivered
+                            ? `<li class="is-done"><i data-lucide="circle-check"></i>Entregue ao cliente</li>`
+                            : `<li><label><input type="checkbox" data-check="delivered"><span>Entregue ao cliente</span></label></li>`}
+                    </ul>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-cancel" data-answer="pronto">
+                        <i data-lucide="hourglass"></i>
+                        Mover para Entrega e pagamento
+                    </button>
+                    <button type="button" class="btn-primary" data-answer="concluir" disabled>
+                        <i data-lucide="check"></i>
+                        Marcar e concluir
+                    </button>
+                </div>
+            </div>`;
+        document.body.appendChild(overlay);
+        lucide.createIcons();
+        overlay.hidden = false;
+
+        const confirm = overlay.querySelector('[data-answer="concluir"]');
+        const checks = [...overlay.querySelectorAll("[data-check]")];
+        const sync = () => { confirm.disabled = missingCredit || checks.some((c) => !c.checked); };
+        checks.forEach((c) => c.addEventListener("change", sync));
+        sync();
+
+        const finish = (answer) => {
+            document.removeEventListener("keydown", onKey, true);
+            overlay.hidden = true;
+            overlay.remove();
+            resolve(answer);
+        };
+        const onKey = (event) => {
+            if (event.key === "Escape") {
+                event.stopPropagation();
+                finish(null);
+            }
+        };
+        document.addEventListener("keydown", onKey, true);
+        overlay.addEventListener("click", (event) => {
+            if (event.target === overlay) return finish(null);
+            const button = event.target.closest("[data-answer]");
+            if (button && !button.disabled) finish(button.dataset.answer);
+        });
+
+        setTimeout(() => (checks[0] || overlay.querySelector('[data-answer="pronto"]')).focus(), 30);
+    });
+}
+
+// Quando alguém tenta levar um pedido incompleto para Concluído
+async function handleIncompleteCompletion(order) {
+    renderOrders(); // desfaz o movimento visual
+    const answer = await askBeforeCompleting(order);
+    if (answer === "pronto") {
+        await moveOrderToStatus(order.id, "pronto");
+    } else if (answer === "concluir") {
+        try {
+            const body = { delivered: true, concluir: true };
+            if (order.payment_method !== "credito") body.paid = true;
+            await updateOrderSituation(order.id, body);
+        } catch (erro) {
+            alert(erro.message);
+        }
+    }
+}
+
+function initOrderFlags() {
+    const board = document.getElementById("orders-board");
+    if (!board) return;
+
+    board.addEventListener("click", async (event) => {
+        const button = event.target.closest(".order-flag[data-flag]");
+        if (!button || button.disabled) return;
+
+        const order = allOrders.find((o) => String(o.id) === button.dataset.id);
+        if (!order) return;
+
+        const flag = button.dataset.flag; // paid | delivered
+        const current = flag === "paid" ? order.is_paid : order.is_delivered;
+
+        if (current && order.status === "concluido") {
+            const ok = await v3dConfirm({
+                title: flag === "paid" ? "Desmarcar pagamento?" : "Desmarcar entrega?",
+                message: `O pedido ${formatOrderNumber(order.number)} volta para "Entrega e pagamento".` +
+                    (flag === "paid" ? " A receita dele sai do Financeiro." : ""),
+                confirmText: "Desmarcar",
+                icon: "undo-2",
+            });
+            if (!ok) return;
+        }
+
+        button.disabled = true;
+        try {
+            await updateOrderSituation(order.id, { [flag]: !current });
+        } catch (erro) {
+            alert(erro.message);
+            button.disabled = false;
+        }
+    });
+}
 
 /* ---------- Forma de pagamento ---------- */
 
@@ -129,6 +315,8 @@ function createOrderCard(order, isNew = false) {
             : `<span class="order-deadline"><i data-lucide="calendar"></i>Sem prazo</span>`}
                 <span class="order-price">${formatPrice(order.price)}</span>
             </div>
+
+            ${orderFlagsHtml(order)}
 
             <label class="order-move">
                 <span>Mover para</span>
@@ -370,6 +558,14 @@ function getDragAfterElement(list, y) {
 async function persistColumn(list) {
     const status = list.dataset.status;
     const ids = [...list.querySelectorAll(".order-card")].map((card) => Number(card.dataset.id));
+
+    // Concluído só com pagamento e entrega
+    if (status === "concluido") {
+        const incomplete = ids
+            .map((id) => allOrders.find((o) => Number(o.id) === id))
+            .find((o) => o && o.status !== "concluido" && !isOrderComplete(o));
+        if (incomplete) return handleIncompleteCompletion(incomplete);
+    }
     const startedPrinting = status === "imprimindo"
         ? ids.filter((id) => allOrders.find((o) => Number(o.id) === id)?.status !== "imprimindo")
         : [];
@@ -407,6 +603,8 @@ async function moveOrderToStatus(id, newStatus) {
     const order = allOrders.find((o) => String(o.id) === String(id));
     if (!order || order.status === newStatus) return;
 
+    if (newStatus === "concluido" && !isOrderComplete(order)) return handleIncompleteCompletion(order);
+
     // O pedido entra no fim da coluna de destino
     const destination = allOrders
         .filter((o) => o.status === newStatus && o !== order)
@@ -426,6 +624,12 @@ async function moveOrderToStatus(id, newStatus) {
             body: JSON.stringify({ status: newStatus, ids }),
         });
 
+        if (response.status === 409) {
+            const data = await response.json().catch(() => null);
+            alert(data?.erro || "Só é possível concluir pedidos pagos e entregues.");
+            loadOrders();
+            return;
+        }
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
     } catch (erro) {
         console.error("Erro ao mover pedido:", erro);
@@ -1373,7 +1577,11 @@ function openOrderDetail(id) {
         ? deadline.toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" })
         : "Sem prazo");
     setText("order-detail-stage", statusLabel);
-    setText("order-detail-payment", paymentDescription(order.payment_method, order.installments) || "Não informada");
+    const paidText = order.payment_method === "credito"
+        ? (order.is_paid ? "pago" : `recebido ${formatPrice(order.received || 0)}`)
+        : (order.paid_at ? `pago em ${formatFinanceDate(order.paid_at)}` : "a receber");
+    setText("order-detail-payment", `${paymentDescription(order.payment_method, order.installments) || "Forma não informada"} · ${paidText}`);
+    setText("order-detail-delivery", order.delivered_at ? `Entregue em ${formatFinanceDate(order.delivered_at)}` : "Ainda não entregue");
     setText("order-detail-status", statusLabel);
 
     // Links do MakerWorld dos produtos do pedido (pelo id; pedidos antigos, pelo nome)
@@ -2045,7 +2253,7 @@ function initOrderDetailModal() {
 
     // Clique no card (ignora lixeira e seletor "Mover para")
     board.addEventListener("click", (event) => {
-        if (event.target.closest(".order-delete, .order-edit, .order-move, .order-installments-btn")) return;
+        if (event.target.closest(".order-delete, .order-edit, .order-move, .order-installments-btn, .order-flags")) return;
 
         const card = event.target.closest(".order-card");
         if (!card) return;
@@ -2067,6 +2275,7 @@ function initOrdersPage() {
 
     initOrdersDragAndDrop();
     initOrderStatusSelect();
+    initOrderFlags();
     initOrderModals();
     initOrderEditModal();
     initOrderDetailModal();

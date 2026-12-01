@@ -1019,6 +1019,7 @@ a.spec-chip:hover {
 .order-column[data-status="aguardando"]  { --status-color: #D97706; }
 .order-column[data-status="imprimindo"]  { --status-color: #2563EB; }
 .order-column[data-status="finalizacao"] { --status-color: #7C3AED; }
+.order-column[data-status="pronto"]      { --status-color: #0F766E; }
 .order-column[data-status="concluido"]   { --status-color: var(--primary); }
 
 /* Coluna que está recebendo o card arrastado */
@@ -1310,6 +1311,7 @@ a.spec-chip:hover {
 .order-detail-badge[data-status="aguardando"]  { --status-color: #D97706; }
 .order-detail-badge[data-status="imprimindo"]  { --status-color: #2563EB; }
 .order-detail-badge[data-status="finalizacao"] { --status-color: #7C3AED; }
+.order-detail-badge[data-status="pronto"]      { --status-color: #0F766E; }
 .order-detail-badge[data-status="concluido"]   { --status-color: var(--primary); }
 
 .order-detail-overdue {
@@ -5157,3 +5159,100 @@ html.modal-open body {
   .calc-add-row .form-group:first-child,
   .calc-add-button { grid-column: 1 / -1; }
 }
+
+/* ============================================================
+   Pedidos: pagamento e entrega
+   ============================================================ */
+.orders-board { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+
+.column-hint {
+  margin-top: -6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.order-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.order-flag {
+  --flag-color: #B45309;
+  --flag-bg: #FEF3C7;
+
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--flag-bg);
+  color: var(--flag-color);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.order-flag[data-state="done"] {
+  --flag-color: var(--primary);
+  --flag-bg: var(--primary-light);
+}
+
+[data-theme="dark"] .order-flag { --flag-color: #FBBF24; --flag-bg: #3A2A0A; }
+[data-theme="dark"] .order-flag[data-state="done"] { --flag-color: var(--primary); --flag-bg: var(--primary-light); }
+
+.order-flag svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+button.order-flag { cursor: pointer; transition: border-color 0.15s ease, filter 0.15s ease; }
+button.order-flag:hover { border-color: var(--flag-color); }
+button.order-flag:focus-visible { outline: 2px solid var(--flag-color); outline-offset: 2px; }
+button.order-flag:disabled { opacity: 0.6; cursor: wait; }
+
+/* Aviso "Falta pouco para concluir" */
+.complete-modal .confirm-body p { margin-bottom: 4px; }
+
+.complete-modal .confirm-icon.complete-icon,
+[data-theme="dark"] .complete-modal .confirm-icon.complete-icon { background: var(--primary-light); color: var(--primary); }
+
+.complete-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.complete-checklist li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.complete-checklist label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  cursor: pointer;
+}
+
+.complete-checklist input { width: 18px; height: 18px; accent-color: var(--primary); flex-shrink: 0; }
+.complete-checklist svg { width: 18px; height: 18px; flex-shrink: 0; }
+.complete-checklist li.is-done { color: var(--primary); background: var(--primary-light); border-color: transparent; }
+.complete-checklist li.is-blocked { color: #B45309; background: #FEF3C7; border-color: transparent; }
+[data-theme="dark"] .complete-checklist li.is-blocked { color: #FBBF24; background: #3A2A0A; }
+
+.complete-modal .modal-footer { flex-wrap: wrap; }
+.complete-modal .modal-footer button { display: inline-flex; align-items: center; gap: 8px; }
+.complete-modal .modal-footer button svg { width: 16px; height: 16px; }
+.complete-modal .modal-footer button:disabled { opacity: 0.5; cursor: not-allowed; }

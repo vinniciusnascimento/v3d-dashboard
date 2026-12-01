@@ -11,7 +11,10 @@ import financeRouter, {
     listarParcelasPagas,
     valorParcelaPrevista,
     centavos,
-    dataValida
+    dataValida,
+    anexarSituacao,
+    hojeBrasil,
+    ETAPAS_PEDIDO
 } from './finance.js';
 import budgetsRouter from './budgets.js';
 import productCategoriesRouter from './product-categories.js';
@@ -328,9 +331,12 @@ router.get("/orders", async (req, res) => {
         await garantirTabelaFinanceiro();
         await garantirTabelaItens();
         const [rows] = await db.query(
-            "SELECT * FROM orders ORDER BY position ASC, id ASC"
+            `SELECT *, DATE_FORMAT(paid_at, '%Y-%m-%d') AS paid_at,
+                    DATE_FORMAT(delivered_at, '%Y-%m-%d') AS delivered_at
+               FROM orders ORDER BY position ASC, id ASC`
         );
 
+        await anexarSituacao(db, rows);
         res.json(await juntarItens(rows));
     } catch (erro) {
         console.error(erro);
@@ -473,9 +479,8 @@ router.post("/orders", async (req, res) => {
 
 router.put("/orders/reordenar", async (req, res) => {
     const { status, ids } = req.body;
-    const validos = ["aguardando", "imprimindo", "finalizacao", "concluido"];
 
-    if (!validos.includes(status) || !Array.isArray(ids)) {
+    if (!ETAPAS_PEDIDO.includes(status) || !Array.isArray(ids)) {
         return res.status(400).json({ erro: "Dados inválidos" });
     }
 
@@ -488,6 +493,22 @@ router.put("/orders/reordenar", async (req, res) => {
         conn = await db.getConnection();
         await conn.beginTransaction();
 
+        // Só entra em "concluido" o pedido que já está pago e entregue
+        if (status === 'concluido' && ids.length) {
+            const [entrando] = await conn.query(
+                "SELECT * FROM orders WHERE id IN (?) AND status <> 'concluido' FOR UPDATE", [ids]
+            );
+            await anexarSituacao(conn, entrando);
+            const pendentes = entrando.filter((p) => !p.is_paid || !p.is_delivered);
+            if (pendentes.length) {
+                await conn.rollback();
+                return res.status(409).json({
+                    erro: 'Só é possível concluir pedidos pagos e entregues.',
+                    pendentes: pendentes.map((p) => ({ id: p.id, paid: p.is_paid, delivered: p.is_delivered }))
+                });
+            }
+        }
+
         for (let i = 0; i < ids.length; i++) {
             await conn.query(
                 "UPDATE orders SET status = ?, position = ? WHERE id = ?",
@@ -495,8 +516,6 @@ router.put("/orders/reordenar", async (req, res) => {
             );
         }
 
-        // Pedido que chega em "concluido" vira receita no Financeiro;
-        // se sai de "concluido", a receita dele é desfeita.
         await sincronizarReceitas(conn, ids);
 
         await conn.commit();
@@ -518,6 +537,79 @@ router.put("/orders/reordenar", async (req, res) => {
         });
     } finally {
         // Sem isso a conexão nunca volta ao pool (limite de 5)
+        if (conn) conn.release();
+    }
+});
+
+// Marca / desmarca pagamento e entrega de um pedido.
+// Corpo: { paid?: boolean, delivered?: boolean, concluir?: boolean }
+//  - paid só vale fora do crédito (no crédito o pagamento vem das parcelas)
+//  - pago e entregue em "pronto" (ou com concluir) -> vai para "concluido"
+//  - em "concluido" e deixou de estar pago/entregue -> volta para "pronto"
+router.put('/orders/:id/situacao', async (req, res) => {
+    const { paid, delivered, concluir = false } = req.body || {};
+    if ((paid !== undefined && typeof paid !== 'boolean') ||
+        (delivered !== undefined && typeof delivered !== 'boolean') ||
+        typeof concluir !== 'boolean') {
+        return res.status(400).json({ erro: 'Dados inválidos' });
+    }
+
+    let conn;
+    try {
+        await garantirTabelaFinanceiro();
+        await garantirTabelaItens();
+        conn = await db.getConnection();
+        await conn.beginTransaction();
+
+        const [[pedido]] = await conn.query('SELECT * FROM orders WHERE id = ? FOR UPDATE', [req.params.id]);
+        if (!pedido) {
+            await conn.rollback();
+            return res.status(404).json({ erro: 'Pedido não encontrado' });
+        }
+        if (paid !== undefined && pedido.payment_method === 'credito') {
+            await conn.rollback();
+            return res.status(400).json({ erro: 'No crédito, o pagamento é registrado pelas parcelas (Financeiro > Parcelas dos pedidos).' });
+        }
+
+        const hoje = hojeBrasil();
+        // Marcar mantém a data que já existia; desmarcar apaga
+        if (paid !== undefined) {
+            await conn.query('UPDATE orders SET paid_at = IF(?, COALESCE(paid_at, ?), NULL) WHERE id = ?', [paid, hoje, pedido.id]);
+        }
+        if (delivered !== undefined) {
+            await conn.query('UPDATE orders SET delivered_at = IF(?, COALESCE(delivered_at, ?), NULL) WHERE id = ?', [delivered, hoje, pedido.id]);
+        }
+
+        const [[atual]] = await conn.query('SELECT * FROM orders WHERE id = ?', [pedido.id]);
+        await anexarSituacao(conn, [atual]);
+        const completo = atual.is_paid && atual.is_delivered;
+
+        let destino = null;
+        if (completo && (atual.status === 'pronto' || concluir)) destino = 'concluido';
+        if (!completo && atual.status === 'concluido') destino = 'pronto';
+        if (destino && destino !== atual.status) {
+            const [[{ fim }]] = await conn.query(
+                'SELECT COALESCE(MAX(position), -1) + 1 AS fim FROM orders WHERE status = ?', [destino]
+            );
+            await conn.query('UPDATE orders SET status = ?, position = ? WHERE id = ?', [destino, fim, atual.id]);
+        }
+
+        await sincronizarReceitas(conn, [pedido.id], { atualizar: true });
+        await conn.commit();
+
+        const [[final]] = await db.query(
+            `SELECT *, DATE_FORMAT(paid_at, '%Y-%m-%d') AS paid_at,
+                    DATE_FORMAT(delivered_at, '%Y-%m-%d') AS delivered_at
+               FROM orders WHERE id = ?`, [pedido.id]
+        );
+        await anexarSituacao(db, [final]);
+        const [comItens] = await juntarItens([final]);
+        res.json(comItens);
+    } catch (erro) {
+        if (conn) await conn.rollback().catch(() => {});
+        console.error(erro);
+        res.status(500).json({ erro: 'Erro ao atualizar pagamento ou entrega' });
+    } finally {
         if (conn) conn.release();
     }
 });
@@ -580,7 +672,7 @@ router.put("/orders/:id", async (req, res) => {
 
         await gravarItens(conn, id, items);
 
-        // Pedido já concluído: o valor da receita acompanha a edição
+        // Pedido já pago: o valor da receita acompanha a edição
         await sincronizarReceitas(conn, [id], { atualizar: true });
 
         await conn.commit();

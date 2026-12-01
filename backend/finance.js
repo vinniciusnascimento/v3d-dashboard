@@ -1,13 +1,15 @@
 import express from 'express';
 import db from './db.js';
+import { garantirTabelaItens } from './orders-core.js';
 
 const router = express.Router();
 
 /* ============================================================
    Financeiro: lançamentos de receitas e despesas
 
-   - Receitas de pedidos entram sozinhas quando o pedido chega em
-     "concluido" (veja sincronizarReceitas, usada em routes.js).
+   - Receitas de pedidos entram sozinhas quando o dinheiro entra:
+     pagamento marcado no card do pedido (Pix, débito, dinheiro) ou
+     parcelas pagas no crédito (veja sincronizarReceitas, usada em routes.js).
    - Despesas (e receitas avulsas) são lançadas à mão pela aba Financeiro.
    - Lançamentos ligados a um pedido (order_id preenchido) só mudam
      pelo pedido; os manuais podem ser editados e excluídos aqui.
@@ -110,6 +112,8 @@ export function garantirTabelaFinanceiro() {
             // Lucro de cada receita de pedido (NULL = conta o valor inteiro, como antes)
             await garantirColuna('finance_entries', 'profit', 'DECIMAL(10, 2) NULL');
             await garantirLucroProdutos();
+
+            await garantirEntregaPagamento();
         })().catch((erro) => {
             tabelaPronta = null; // tenta de novo na próxima chamada
             throw erro;
@@ -119,11 +123,88 @@ export function garantirTabelaFinanceiro() {
     return tabelaPronta;
 }
 
+/* ---------- Pagamento e entrega dos pedidos ----------
+   Etapa "pronto": peça pronta, falta entregar e/ou receber.
+   Um pedido só fica em "concluido" quando está pago e entregue.
+   - paid_at: dia em que o pagamento foi recebido (Pix, débito, dinheiro).
+     No crédito vale a soma das parcelas pagas.
+   - delivered_at: dia em que o pedido foi entregue. */
+
+export const ETAPAS_PEDIDO = ['aguardando', 'imprimindo', 'finalizacao', 'pronto', 'concluido'];
+
+async function garantirEntregaPagamento() {
+    const [[etapa]] = await db.query("SHOW COLUMNS FROM orders LIKE 'status'");
+    if (etapa && !etapa.Type.includes("'pronto'")) {
+        await db.query(`ALTER TABLE orders MODIFY status
+            ENUM('aguardando', 'imprimindo', 'finalizacao', 'pronto', 'concluido') NOT NULL DEFAULT 'aguardando'`);
+    }
+
+    let primeiraVez = true;
+    try {
+        await db.query('ALTER TABLE orders ADD COLUMN paid_at DATE NULL');
+    } catch (erro) {
+        if (erro.code !== 'ER_DUP_FIELDNAME') throw erro;
+        primeiraVez = false;
+    }
+    await garantirColuna('orders', 'delivered_at', 'DATE NULL');
+    if (!primeiraVez) return;
+
+    // Uma vez só: pedidos já concluídos contam como entregues, e os que não são
+    // no crédito como pagos (na data da receita que já existia, para nada mudar).
+    await db.query(`UPDATE orders SET delivered_at = DATE(updated_at)
+                     WHERE status = 'concluido' AND delivered_at IS NULL`);
+    await db.query(`UPDATE orders o
+                 LEFT JOIN finance_entries f ON f.order_id = o.id
+                       SET o.paid_at = COALESCE(f.entry_date, DATE(o.updated_at))
+                     WHERE o.status = 'concluido' AND o.paid_at IS NULL
+                       AND (o.payment_method IS NULL OR o.payment_method <> 'credito')`);
+
+    // Parcelas pagas de pedidos ainda em produção passam a contar como receita
+    await garantirTabelaItens();
+    const [pedidos] = await db.query("SELECT id FROM orders WHERE payment_method = 'credito'");
+    await sincronizarReceitas(db, pedidos.map((p) => p.id));
+}
+
+// Quanto já entrou de cada pedido e se ele está pago / entregue.
+// Acrescenta received, is_paid e is_delivered em cada pedido da lista.
+export async function anexarSituacao(conn, pedidos) {
+    const credito = pedidos.filter((p) => p.payment_method === 'credito');
+    const pagamentos = new Map();
+    if (credito.length) {
+        const [linhas] = await conn.query(
+            `SELECT order_id, installment_number, amount
+               FROM order_installment_payments WHERE order_id IN (?)`,
+            [credito.map((p) => p.id)]
+        );
+        for (const linha of linhas) {
+            if (!pagamentos.has(linha.order_id)) pagamentos.set(linha.order_id, []);
+            pagamentos.get(linha.order_id).push(linha);
+        }
+    }
+
+    for (const pedido of pedidos) {
+        const total = centavos(pedido.price || 0);
+        let recebido;
+        if (pedido.payment_method === 'credito') {
+            recebido = (pagamentos.get(pedido.id) || []).reduce((soma, linha) => soma + (linha.amount === null
+                ? Math.round(valorParcelaPrevista(pedido, linha.installment_number) * 100)
+                : centavos(linha.amount)), 0);
+            pedido.is_paid = total > 0 && recebido >= total;
+        } else {
+            pedido.is_paid = Boolean(pedido.paid_at);
+            recebido = pedido.is_paid ? total : 0;
+        }
+        pedido.received = recebido / 100;
+        pedido.is_delivered = Boolean(pedido.delivered_at);
+    }
+    return pedidos;
+}
+
 /* ---------- Utilitários ---------- */
 
 // "Hoje" no fuso de Maceió. O servidor (Vercel) roda em UTC, e à noite
 // a data de lá já seria a de amanhã.
-function hojeBrasil() {
+export function hojeBrasil() {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 }
 
@@ -197,9 +278,10 @@ export async function listarParcelasPagas(conn, pedido) {
     }));
 }
 
-// Deixa o Financeiro em dia com a situação dos pedidos informados:
-//  - pedido "concluido" com valor  -> garante UMA receita dele (nunca duplica)
-//  - pedido em qualquer outra etapa -> remove a receita automática, se existir
+// Deixa o Financeiro em dia com o que já foi recebido de cada pedido:
+//  - pedido pago (ou com parcelas pagas) -> garante UMA receita dele (nunca duplica)
+//  - pedido ainda sem pagamento          -> remove a receita automática, se existir
+// A etapa do quadro não importa: a receita acompanha o dinheiro.
 // Com `atualizar`, uma receita que já existe tem valor e descrição refeitos
 // (usado ao editar o pedido). Sem ele, o lançamento é preservado como está.
 // Deve rodar dentro da transação do chamador (conn).
@@ -207,7 +289,9 @@ export async function sincronizarReceitas(conn, ids, { atualizar = false } = {})
     if (!ids.length) return;
 
     const [pedidos] = await conn.query(
-        'SELECT id, number, customer, product, quantity, price, status, payment_method, installments FROM orders WHERE id IN (?)',
+        `SELECT id, number, customer, product, quantity, price, status, payment_method, installments,
+                DATE_FORMAT(paid_at, '%Y-%m-%d') AS paid_at
+           FROM orders WHERE id IN (?)`,
         [ids]
     );
 
@@ -216,16 +300,15 @@ export async function sincronizarReceitas(conn, ids, { atualizar = false } = {})
     for (const pedido of pedidos) {
         const valor = Number(pedido.price);
         const parcelado = pedido.payment_method === 'credito';
-        let valorRecebido = valor;
-        let dataRecebimento = hoje;
+        let valorRecebido = pedido.paid_at ? valor : 0;
+        let dataRecebimento = pedido.paid_at || hoje;
         if (parcelado) {
             const pagas = await listarParcelasPagas(conn, pedido);
             valorRecebido = pagas.reduce((total, parcela) => total + centavos(parcela.amount), 0) / 100;
             dataRecebimento = pagas.length ? pagas.map(p => p.paid_at).sort().at(-1) : hoje;
         }
-        // Só pedidos concluídos entram no Financeiro. No crédito,
-        // a receita corresponde às parcelas efetivamente pagas.
-        const registrar = pedido.status === 'concluido' && valorRecebido > 0;
+        // No crédito, a receita corresponde às parcelas efetivamente pagas.
+        const registrar = valorRecebido > 0;
         if (!registrar) {
             await conn.query('DELETE FROM finance_entries WHERE order_id = ?', [pedido.id]);
             continue;
