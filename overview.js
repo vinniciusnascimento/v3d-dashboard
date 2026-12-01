@@ -251,7 +251,8 @@ function overviewDueLabel(deadline, today) {
     const days = Math.round((deadline - today) / 86400000);
     if (days < 0) return { label: days === -1 ? "Atrasado 1 dia" : `Atrasado ${-days} dias`, state: "late" };
     if (days === 0) return { label: "Vence hoje", state: "today" };
-    return { label: days === 1 ? "Vence amanhã" : `Vence em ${days} dias`, state: "soon" };
+    if (days <= 2) return { label: days === 1 ? "Vence amanhã" : "Vence em 2 dias", state: "today" };
+    return { label: `Vence em ${days} dias`, state: "soon" };
 }
 
 function renderOverviewOrders(page, orders, today) {

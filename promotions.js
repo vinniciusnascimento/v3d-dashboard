@@ -55,18 +55,32 @@ function promotionsPage() {
     </div>
 </header>
 
-<section class="stats-grid">
-    <div class="stat-card">
-        <div class="stat-info"><span>Produtos em oferta</span><h2 id="promo-stat-products">—</h2></div>
-        <div class="stat-icon"><i data-lucide="badge-percent"></i></div>
+<section class="stats-grid overview-stats" aria-label="Resumo das promoções">
+    <div class="stat-card overview-stat">
+        <div class="overview-stat-top">
+            <span class="overview-stat-icon"><i data-lucide="badge-percent"></i></span>
+            <span class="overview-stat-label">Produtos em oferta</span>
+        </div>
+        <strong class="overview-stat-value" id="promo-stat-products">—</strong>
+        <small class="overview-stat-caption">Com preço promocional no site</small>
     </div>
-    <div class="stat-card">
-        <div class="stat-info"><span>Campanhas valendo</span><h2 id="promo-stat-campaigns">—</h2></div>
-        <div class="stat-icon"><i data-lucide="megaphone"></i></div>
+
+    <div class="stat-card overview-stat">
+        <div class="overview-stat-top">
+            <span class="overview-stat-icon"><i data-lucide="megaphone"></i></span>
+            <span class="overview-stat-label">Campanhas valendo</span>
+        </div>
+        <strong class="overview-stat-value" id="promo-stat-campaigns">—</strong>
+        <small class="overview-stat-caption">Descontos ativos hoje</small>
     </div>
-    <div class="stat-card">
-        <div class="stat-info"><span>Cupons valendo</span><h2 id="promo-stat-coupons">—</h2></div>
-        <div class="stat-icon"><i data-lucide="ticket-percent"></i></div>
+
+    <div class="stat-card overview-stat">
+        <div class="overview-stat-top">
+            <span class="overview-stat-icon"><i data-lucide="ticket-percent"></i></span>
+            <span class="overview-stat-label">Cupons valendo</span>
+        </div>
+        <strong class="overview-stat-value" id="promo-stat-coupons">—</strong>
+        <small class="overview-stat-caption">Podem ser usados no site</small>
     </div>
 </section>
 
@@ -533,7 +547,13 @@ function initPromotionsPage() {
         if (!del) return;
 
         const campaign = promoCampaigns.find((c) => String(c.id) === del.dataset.deleteCampaign);
-        if (!campaign || !confirm(`Excluir a campanha "${campaign.name}"? Os preços voltam ao normal.`)) return;
+        if (!campaign || !await v3dConfirm({
+            title: "Excluir campanha?",
+            message: `Os produtos da campanha "${campaign.name}" voltam ao preço normal.`,
+            confirmText: "Excluir campanha",
+            tone: "danger",
+            icon: "trash-2",
+        })) return;
         try {
             await promoFetch(`${PROMOTIONS_API_URL}/campanhas/${campaign.id}`, { method: "DELETE" });
             await loadPromotions();
@@ -560,7 +580,13 @@ function initPromotionsPage() {
                 promoCoupons = data.coupons || promoCoupons;
             } else if (del) {
                 const coupon = promoCoupons.find((c) => String(c.id) === del.dataset.deleteCoupon);
-                if (!coupon || !confirm(`Excluir o cupom ${coupon.code}?`)) return;
+                if (!coupon || !await v3dConfirm({
+                    title: "Excluir cupom?",
+                    message: `O cupom ${coupon.code} deixa de valer no site.`,
+                    confirmText: "Excluir cupom",
+                    tone: "danger",
+                    icon: "trash-2",
+                })) return;
                 const data = await promoFetch(`${PROMOTIONS_API_URL}/cupons/${coupon.id}`, { method: "DELETE" });
                 promoCoupons = data.coupons || promoCoupons;
             } else {
