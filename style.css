@@ -103,10 +103,8 @@ body {
 .sidebar-group-title {
   padding: 0 16px 3px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .sidebar nav a {
@@ -645,7 +643,7 @@ main h1 {
   left: 12px;
   padding: 4px 10px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -673,10 +671,8 @@ main h1 {
 }
 
 .product-category {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--primary);
 }
 
@@ -688,7 +684,7 @@ main h1 {
 }
 
 .product-code {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
@@ -843,7 +839,7 @@ a.spec-chip:hover {
   background: var(--background);
   border: 1px solid var(--border);
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* Cores disponíveis (modal) */
@@ -1135,7 +1131,7 @@ a.spec-chip:hover {
 .order-card-actions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
   margin: -4px -6px -4px 0;
 }
 
@@ -1247,10 +1243,8 @@ a.spec-chip:hover {
 }
 
 .order-move span {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--text-muted);
 }
 
@@ -1344,10 +1338,8 @@ a.spec-chip:hover {
 
 .order-detail-item dt {
   margin-bottom: 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--text-muted);
 }
 
@@ -1601,7 +1593,7 @@ a.spec-chip:hover {
   border-radius: 999px;
   background: var(--primary-light);
   color: var(--primary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   vertical-align: middle;
 }
@@ -2296,7 +2288,7 @@ a.spec-chip:hover {
 .order-items {display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .order-item-row {display:grid;grid-template-columns:minmax(120px,1fr) 75px 105px minmax(80px,auto) 34px;align-items:center;gap:9px;padding:12px;background:var(--background);border:1px solid var(--border);border-radius:9px}
 .order-item-name {font-size:13px;font-weight:600;overflow-wrap:anywhere}
-.order-item-row label {display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--text-muted)}
+.order-item-row label {display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-muted)}
 .order-item-row input {width:100%;min-width:0;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text)}
 .order-item-subtotal {font-size:12px;text-align:right;font-weight:600}
 .order-item-remove {background:transparent;border:0;color:#dc2626;cursor:pointer;padding:6px}
@@ -2591,6 +2583,7 @@ a.spec-chip:hover {
 .overview-due[data-state="today"] { --due-color: #B45309; }
 [data-theme="dark"] .overview-due[data-state="late"]  { --due-color: #FCA5A5; }
 [data-theme="dark"] .overview-due[data-state="today"] { --due-color: #FBBF24; }
+.overview-due[data-state="soon"] { --due-color: var(--text-muted); }
 
 .overview-more {
   margin-top: 12px;
@@ -2778,9 +2771,10 @@ a.spec-chip:hover {
 
 .budget-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .budget-stats .stat-card:last-child { grid-column: auto; }
-.budget-stat-late.has-late .stat-icon { background: #FEE2E2; color: #B91C1C; }
-.budget-stat-late.has-late h2 { color: #DC2626; }
-[data-theme="dark"] .budget-stat-late.has-late .stat-icon { background: #450A0A; color: #FCA5A5; }
+.budget-stat-late.has-late .overview-stat-icon { background: #FEE2E2; color: #B91C1C; }
+.budget-stat-late.has-late .overview-stat-value { color: #B91C1C; }
+[data-theme="dark"] .budget-stat-late.has-late .overview-stat-icon { background: #450A0A; color: #FCA5A5; }
+[data-theme="dark"] .budget-stat-late.has-late .overview-stat-value { color: #FCA5A5; }
 
 .budget-toolbar {
   display: flex;
@@ -2831,7 +2825,7 @@ a.spec-chip:hover {
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--nav-hover);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-align: center;
 }
@@ -2887,7 +2881,7 @@ a.spec-chip:hover {
   border: 1px solid var(--status-color);
   border-radius: 999px;
   color: var(--status-color);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -3008,7 +3002,7 @@ a.spec-chip:hover {
   .budgets-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-@media (max-width: 360px) {
+@media (max-width: 600px) {
   .budget-stats { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -3764,7 +3758,7 @@ a.spec-chip:hover {
   overflow-wrap: anywhere;
 }
 
-.filament-spec dd small { font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.filament-spec dd small { font-size: 12px; font-weight: 400; color: var(--text-muted); }
 
 .filament-detail-notes {
   padding: 12px 14px;
@@ -4715,7 +4709,7 @@ a.spec-chip:hover {
   border-radius: 999px;
   background: var(--badge-bg);
   color: var(--badge-fg);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
 }
@@ -4836,7 +4830,7 @@ a.spec-chip:hover {
   border: 1px solid var(--st);
   border-radius: 999px;
   color: var(--st);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -4881,4 +4875,150 @@ a.spec-chip:hover {
 @media (max-width: 640px) {
   .promo-list > li { flex-wrap: wrap; }
   .promo-main { flex-basis: 100%; }
+}
+
+
+/* ============================================================
+   Acessibilidade: foco visível em tudo que é clicável ou editável
+   ============================================================ */
+:where(button, a, select, input, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+:where(input, select, textarea):focus-visible {
+  outline-offset: 0;
+}
+
+/* Telas de toque: botões de ícone maiores e mais afastados,
+   para não tocar em "Excluir" querendo "Editar" */
+@media (pointer: coarse) {
+  .order-card-actions { gap: 8px; margin: -8px -8px -8px 0; }
+
+  .order-edit,
+  .order-delete {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+  }
+
+  .order-edit svg,
+  .order-delete svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .budget-tab { min-height: 40px; }
+  :is(.btn-edit, .btn-delete, .budget-action.btn-primary) { min-height: 44px; }
+}
+
+/* ============================================================
+   Modais: refinamentos comuns
+   ============================================================ */
+
+/* A página de trás não rola com um modal aberto */
+html.modal-open,
+html.modal-open body {
+  overflow: hidden;
+}
+
+.modal-overlay {
+  background: rgba(8, 10, 8, 0.62);
+  backdrop-filter: blur(3px);
+}
+
+.product-modal {
+  max-height: min(90vh, 90dvh);
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+/* Título e botão de fechar sempre à vista em formulários longos */
+.product-modal > .modal-header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--surface);
+  align-items: center;
+}
+
+/* Botões de salvar/cancelar sempre à vista */
+.product-modal .modal-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  background: var(--surface);
+}
+
+.confirm-modal .modal-footer { position: static; }
+
+/* Botão de fechar: alvo de 40 px, com retorno ao passar o mouse */
+.icon-button {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 10px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.icon-button:hover {
+  background: var(--nav-hover);
+  color: var(--text);
+}
+
+.icon-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Campo com foco: anel visível, não só a borda trocando de cor */
+.form-group input:focus-visible,
+.form-group select:focus-visible,
+.form-group textarea:focus-visible,
+.product-modal :is(input, select, textarea):focus-visible {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 28%, transparent);
+  outline: none;
+}
+
+.form-group textarea {
+  line-height: 1.5;
+}
+
+/* Ícone das confirmações: a cor diz o tipo de mensagem */
+.confirm-icon[data-tone="default"],
+.confirm-icon[data-tone="info"] {
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+.v3d-dialog .confirm-body p {
+  white-space: pre-line;
+}
+
+.v3d-dialog .modal-footer .btn-primary,
+.v3d-dialog .modal-footer .btn-danger,
+.v3d-dialog .modal-footer .btn-cancel {
+  min-height: 44px;
+}
+
+/* Diálogos do painel ficam por cima dos modais das páginas */
+.v3d-dialog {
+  z-index: 1100;
+}
+
+@media (max-width: 600px) {
+  /* No celular o modal sobe de baixo, como uma gaveta */
+  .modal-overlay:not(.v3d-dialog) .product-modal {
+    border-radius: 18px 18px 14px 14px;
+  }
+
+  .v3d-dialog {
+    align-items: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-overlay { backdrop-filter: none; }
 }

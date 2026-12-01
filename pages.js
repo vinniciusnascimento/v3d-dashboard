@@ -151,29 +151,32 @@ const productsTemplate = `
 </header>
 
 <!-- Indicadores -->
-<section class="stats-grid">
-    <div class="stat-card">
-        <div class="stat-info">
-            <span>Total de produtos</span>
-            <h2 id="total-products">0</h2>
+<section class="stats-grid overview-stats" aria-label="Resumo do catálogo">
+    <div class="stat-card overview-stat">
+        <div class="overview-stat-top">
+            <span class="overview-stat-icon"><i data-lucide="package"></i></span>
+            <span class="overview-stat-label">Total de produtos</span>
         </div>
-        <div class="stat-icon"><i data-lucide="package"></i></div>
+        <strong class="overview-stat-value" id="total-products">0</strong>
+        <small class="overview-stat-caption">Cadastrados no catálogo</small>
     </div>
 
-    <div class="stat-card">
-        <div class="stat-info">
-            <span>Ativos no site</span>
-            <h2 id="active-products">0</h2>
+    <div class="stat-card overview-stat">
+        <div class="overview-stat-top">
+            <span class="overview-stat-icon"><i data-lucide="eye"></i></span>
+            <span class="overview-stat-label">Ativos no site</span>
         </div>
-        <div class="stat-icon"><i data-lucide="eye"></i></div>
+        <strong class="overview-stat-value" id="active-products">0</strong>
+        <small class="overview-stat-caption">Visíveis para os clientes</small>
     </div>
 
-    <div class="stat-card">
-        <div class="stat-info">
-            <span>Em promoção</span>
-            <h2 id="low-stock">0</h2>
+    <div class="stat-card overview-stat">
+        <div class="overview-stat-top">
+            <span class="overview-stat-icon"><i data-lucide="badge-percent"></i></span>
+            <span class="overview-stat-label">Em promoção</span>
         </div>
-        <div class="stat-icon"><i data-lucide="badge-percent"></i></div>
+        <strong class="overview-stat-value" id="low-stock">0</strong>
+        <small class="overview-stat-caption">Com preço promocional agora</small>
     </div>
 </section>
 
@@ -190,14 +193,14 @@ const productsTemplate = `
     <div class="filters">
         <div class="search-box">
             <i data-lucide="search"></i>
-            <input type="search" id="search-products" placeholder="Buscar por nome ou código (ex: #012)...">
+            <input type="search" id="search-products" aria-label="Buscar produtos" placeholder="Buscar por nome ou código (ex: #012)...">
         </div>
 
-        <select id="category-filter">
+        <select id="category-filter" aria-label="Filtrar por etiqueta">
             <option value="">Todas as etiquetas</option>
         </select>
 
-        <select id="status-filter">
+        <select id="status-filter" aria-label="Filtrar por situação no site">
             <option value="">Todas as situações</option>
             <option value="ativo">Ativos no site</option>
             <option value="inativo">Inativos</option>
@@ -1139,37 +1142,41 @@ function budgetsPage() {
 </header>
 
 <!-- Indicadores -->
-<section class="stats-grid budget-stats">
-    <div class="stat-card">
-        <div class="stat-info">
-            <span>A fazer</span>
-            <h2 id="budget-stat-pending">0</h2>
+<section class="stats-grid overview-stats budget-stats" aria-label="Resumo dos orçamentos">
+    <div class="stat-card overview-stat">
+        <div class="overview-stat-top">
+            <span class="overview-stat-icon"><i data-lucide="file-pen-line"></i></span>
+            <span class="overview-stat-label">A fazer</span>
         </div>
-        <div class="stat-icon"><i data-lucide="file-pen-line"></i></div>
+        <strong class="overview-stat-value" id="budget-stat-pending">0</strong>
+        <small class="overview-stat-caption">Para montar e enviar</small>
     </div>
 
-    <div class="stat-card budget-stat-late">
-        <div class="stat-info">
-            <span>Atrasados para envio</span>
-            <h2 id="budget-stat-late">0</h2>
+    <div class="stat-card overview-stat budget-stat-late">
+        <div class="overview-stat-top">
+            <span class="overview-stat-icon"><i data-lucide="alarm-clock"></i></span>
+            <span class="overview-stat-label">Atrasados para envio</span>
         </div>
-        <div class="stat-icon"><i data-lucide="alarm-clock"></i></div>
+        <strong class="overview-stat-value" id="budget-stat-late">0</strong>
+        <small class="overview-stat-caption">Passaram do prazo de envio</small>
     </div>
 
-    <div class="stat-card">
-        <div class="stat-info">
-            <span>Aguardando resposta</span>
-            <h2 id="budget-stat-sent">0</h2>
+    <div class="stat-card overview-stat">
+        <div class="overview-stat-top">
+            <span class="overview-stat-icon"><i data-lucide="send"></i></span>
+            <span class="overview-stat-label">Aguardando resposta</span>
         </div>
-        <div class="stat-icon"><i data-lucide="send"></i></div>
+        <strong class="overview-stat-value" id="budget-stat-sent">0</strong>
+        <small class="overview-stat-caption">Enviados, sem resposta do cliente</small>
     </div>
 
-    <div class="stat-card">
-        <div class="stat-info">
-            <span>Valor em negociação</span>
-            <h2 id="budget-stat-value">R$ 0,00</h2>
+    <div class="stat-card overview-stat">
+        <div class="overview-stat-top">
+            <span class="overview-stat-icon"><i data-lucide="hand-coins"></i></span>
+            <span class="overview-stat-label">Valor em negociação</span>
         </div>
-        <div class="stat-icon"><i data-lucide="hand-coins"></i></div>
+        <strong class="overview-stat-value" id="budget-stat-value">R$ 0,00</strong>
+        <small class="overview-stat-caption">Soma dos orçamentos em aberto</small>
     </div>
 </section>
 
@@ -1185,7 +1192,7 @@ function budgetsPage() {
 
         <div class="search-box">
             <i data-lucide="search"></i>
-            <input type="search" id="search-budgets" placeholder="Buscar por cliente, pedido ou número (ex: ORC-004)...">
+            <input type="search" id="search-budgets" aria-label="Buscar orçamentos" placeholder="Buscar por cliente, pedido ou número (ex: ORC-004)...">
         </div>
     </div>
 

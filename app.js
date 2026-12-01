@@ -629,7 +629,15 @@ async function renameCategory(id, name) {
 
 async function deleteCategory(id) {
     const category = productCategories.find((c) => String(c.id) === String(id));
-    if (!category || !confirm(`Excluir a etiqueta "${category.name}"?`)) return;
+    if (!category) return;
+    const ok = await v3dConfirm({
+        title: "Excluir etiqueta?",
+        message: `A etiqueta "${category.name}" sai de todos os produtos que a usam.`,
+        confirmText: "Excluir etiqueta",
+        tone: "danger",
+        icon: "trash-2",
+    });
+    if (!ok) return;
 
     try {
         const response = await apiFetch(`${CATEGORIES_URL}/${id}`, { method: "DELETE" });

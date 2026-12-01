@@ -673,14 +673,24 @@ function initBudgetModals() {
                 break;
 
             case "send":
-                if (budgetPrice(budget) == null &&
-                    !confirm("Este orçamento ainda está sem valor. Marcar como enviado mesmo assim?")) return;
+                if (budgetPrice(budget) == null && !await v3dConfirm({
+                    title: "Orçamento sem valor",
+                    message: "Este orçamento ainda não tem valor. Marcar como enviado mesmo assim?",
+                    confirmText: "Marcar como enviado",
+                    icon: "send",
+                })) return;
                 button.disabled = true;
                 await changeStatus(budget, "enviado");
                 break;
 
             case "reject":
-                if (!confirm(`Marcar ${formatBudgetNumber(budget.number)} como recusado pelo cliente?`)) return;
+                if (!await v3dConfirm({
+                    title: "Marcar como recusado?",
+                    message: `${formatBudgetNumber(budget.number)} de ${budget.customer} vai para a aba Recusados. Dá para reabrir depois.`,
+                    confirmText: "Marcar como recusado",
+                    tone: "danger",
+                    icon: "circle-x",
+                })) return;
                 await changeStatus(budget, "recusado");
                 break;
 
@@ -721,7 +731,13 @@ function initBudgetModals() {
             replaceBudget(result.budget);
             closeModal(convertModal);
             renderBudgets();
-            if (confirm(`Pedido ${formatOrderNumber(result.order.number)} criado! Abrir a página de Pedidos?`)) {
+            if (await v3dConfirm({
+                title: `Pedido ${formatOrderNumber(result.order.number)} criado`,
+                message: "Ele já está na coluna Aguardando da página de Pedidos.",
+                confirmText: "Abrir Pedidos",
+                cancelText: "Ficar aqui",
+                icon: "circle-check",
+            })) {
                 ordersPage();
             }
         } catch (erro) {

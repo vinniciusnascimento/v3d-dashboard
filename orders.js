@@ -1528,7 +1528,13 @@ function initOrderUsage(modal) {
     list.addEventListener("click", async (event) => {
         const button = event.target.closest(".order-usage-remove");
         if (!button) return;
-        if (!confirm("Remover este registro? Os gramas voltam para o carretel.")) return;
+        if (!await v3dConfirm({
+            title: "Remover registro?",
+            message: "Os gramas desse registro voltam para o carretel.",
+            confirmText: "Remover",
+            tone: "danger",
+            icon: "trash-2",
+        })) return;
         const orderId = modal.dataset.orderId;
         button.disabled = true;
         try {
