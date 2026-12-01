@@ -34,7 +34,7 @@ function formatDeadline(date) {
 
 function isOverdue(order) {
     const deadline = parseDeadline(order.deadline);
-    if (!deadline || order.status === "concluido" || order.delivered_at) return false;
+    if (!deadline || order.delivered_at) return false;
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -48,45 +48,29 @@ const ORDER_STATUSES = [
     { value: "aguardando", label: "Aguardando" },
     { value: "imprimindo", label: "Imprimindo" },
     { value: "finalizacao", label: "Finalização" },
-    { value: "pronto", label: "Entrega e pagamento" },
-    { value: "concluido", label: "Concluído" },
+    { value: "pronto", label: "Entrega" },
 ];
 
-// Etapas em que já faz sentido marcar a entrega
-const DELIVERY_STAGES = ["finalizacao", "pronto", "concluido"];
-
 /* ---------- Pagamento e entrega ----------
-   Concluído = pago e entregue. O que falta aparece no card. */
+   O quadro cuida só da entrega: marcou "Entregue", o pedido sai do quadro.
+   O pagamento é marcado em Financeiro > Falta receber (no crédito, pelas parcelas).
+   Pago e entregue = pedido excluído automaticamente (a receita fica no Financeiro). */
 
-function isOrderComplete(order) {
-    return Boolean(order.is_paid && order.is_delivered);
+// Pedido entregue não aparece mais no quadro (se faltar receber, fica no Financeiro)
+function isOnBoard(order) {
+    return !order.is_delivered;
 }
 
+// Só a etapa Entrega tem o botão "A entregar" (o pagamento fica no Financeiro)
 function orderFlagsHtml(order) {
-    const isCredit = order.payment_method === "credito";
-    const total = Number(order.price) || 0;
-
-    const paid = isCredit
-        ? `<span class="order-flag" data-state="${order.is_paid ? "done" : "pending"}"
-                title="No crédito, o pagamento vem das parcelas (Financeiro > Parcelas dos pedidos)">
-                <i data-lucide="${order.is_paid ? "circle-check" : "credit-card"}"></i>
-                ${order.is_paid ? "Pago" : `Recebido ${formatPrice(order.received || 0)} de ${formatPrice(total)}`}
-           </span>`
-        : `<button type="button" class="order-flag" data-flag="paid" data-id="${order.id}" data-state="${order.is_paid ? "done" : "pending"}"
-                aria-pressed="${order.is_paid}" title="${order.is_paid ? "Desmarcar pagamento" : "Marcar como pago"}">
-                <i data-lucide="${order.is_paid ? "circle-check" : "circle-dollar-sign"}"></i>
-                ${order.is_paid ? "Pago" : "A receber"}
-           </button>`;
-
-    const delivered = DELIVERY_STAGES.includes(order.status)
-        ? `<button type="button" class="order-flag" data-flag="delivered" data-id="${order.id}" data-state="${order.is_delivered ? "done" : "pending"}"
-                aria-pressed="${order.is_delivered}" title="${order.is_delivered ? "Desmarcar entrega" : "Marcar como entregue"}">
-                <i data-lucide="${order.is_delivered ? "circle-check" : "truck"}"></i>
-                ${order.is_delivered ? "Entregue" : "A entregar"}
-           </button>`
-        : "";
-
-    return `<div class="order-flags">${paid}${delivered}</div>`;
+    if (order.status !== "pronto") return "";
+    return `<div class="order-flags">
+            <button type="button" class="order-flag" data-flag="delivered" data-id="${order.id}" data-state="pending"
+                aria-pressed="false" title="Marcar como entregue">
+                <i data-lucide="truck"></i>
+                A entregar
+            </button>
+        </div>`;
 }
 
 function replaceOrder(updated) {
@@ -103,258 +87,13 @@ async function updateOrderSituation(id, body) {
     });
     const data = await response.json().catch(() => null);
     if (!response.ok) throw new Error(data?.erro || "Não foi possível atualizar o pedido.");
-    replaceOrder(data);
+    if (data?.excluido) {
+        allOrders = allOrders.filter((o) => String(o.id) !== String(id));
+    } else {
+        replaceOrder(data);
+    }
     renderOrders();
     return data;
-}
-
-// Aviso ao tentar concluir um pedido sem pagamento ou entrega.
-// Resolve "concluir" (marcou o que faltava), "pronto" ou null (cancelou).
-function askBeforeCompleting(order) {
-    return new Promise((resolve) => {
-        const isCredit = order.payment_method === "credito";
-        const total = Number(order.price) || 0;
-        const missingCredit = isCredit && !order.is_paid;
-
-        const overlay = document.createElement("div");
-        overlay.className = "modal-overlay";
-        overlay.hidden = true; // modals.js cuida do foco ao mudar o "hidden"
-        overlay.innerHTML = `
-            <div class="product-modal confirm-modal complete-modal" role="dialog" aria-modal="true" aria-labelledby="complete-title" aria-describedby="complete-text">
-                <div class="confirm-body">
-                    <div class="confirm-icon complete-icon"><i data-lucide="clipboard-check"></i></div>
-                    <h2 id="complete-title">Falta pouco para concluir</h2>
-                    <p id="complete-text">O pedido ${formatOrderNumber(order.number)} de ${escapeHtml(order.customer)} só vai para Concluído quando estiver pago e entregue.</p>
-
-                    <ul class="complete-checklist">
-                        ${order.is_paid
-                            ? `<li class="is-done"><i data-lucide="circle-check"></i>Pagamento recebido</li>`
-                            : missingCredit
-                                ? `<li class="is-blocked"><i data-lucide="credit-card"></i>
-                                       <span>Faltam ${formatPrice(Math.max(0, total - (order.received || 0)))} das parcelas.
-                                       Registre em Financeiro &gt; Parcelas dos pedidos.</span></li>`
-                                : `<li><label><input type="checkbox" data-check="paid">
-                                       <span>Pagamento recebido${total > 0 ? ` (${formatPrice(total)}${order.payment_method ? ` · ${escapeHtml(paymentLabel(order.payment_method))}` : ""})` : ""}</span>
-                                   </label></li>`}
-                        ${order.is_delivered
-                            ? `<li class="is-done"><i data-lucide="circle-check"></i>Entregue ao cliente</li>`
-                            : `<li><label><input type="checkbox" data-check="delivered"><span>Entregue ao cliente</span></label></li>`}
-                    </ul>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn-cancel" data-answer="pronto">
-                        <i data-lucide="hourglass"></i>
-                        Mover para Entrega e pagamento
-                    </button>
-                    <button type="button" class="btn-primary" data-answer="concluir" disabled>
-                        <i data-lucide="check"></i>
-                        Marcar e concluir
-                    </button>
-                </div>
-            </div>`;
-        document.body.appendChild(overlay);
-        lucide.createIcons();
-        overlay.hidden = false;
-
-        const confirm = overlay.querySelector('[data-answer="concluir"]');
-        const checks = [...overlay.querySelectorAll("[data-check]")];
-        const sync = () => { confirm.disabled = missingCredit || checks.some((c) => !c.checked); };
-        checks.forEach((c) => c.addEventListener("change", sync));
-        sync();
-
-        const finish = (answer) => {
-            document.removeEventListener("keydown", onKey, true);
-            overlay.hidden = true;
-            overlay.remove();
-            resolve(answer);
-        };
-        const onKey = (event) => {
-            if (event.key === "Escape") {
-                event.stopPropagation();
-                finish(null);
-            }
-        };
-        document.addEventListener("keydown", onKey, true);
-        overlay.addEventListener("click", (event) => {
-            if (event.target === overlay) return finish(null);
-            const button = event.target.closest("[data-answer]");
-            if (button && !button.disabled) finish(button.dataset.answer);
-        });
-
-        setTimeout(() => (checks[0] || overlay.querySelector('[data-answer="pronto"]')).focus(), 30);
-    });
-}
-
-// Quando alguém tenta levar um pedido incompleto para Concluído
-async function handleIncompleteCompletion(order) {
-    renderOrders(); // desfaz o movimento visual
-    const answer = await askBeforeCompleting(order);
-    if (answer === "pronto") {
-        await moveOrderToStatus(order.id, "pronto");
-    } else if (answer === "concluir") {
-        try {
-            const body = { delivered: true, concluir: true };
-            if (order.payment_method !== "credito") body.paid = true;
-            await updateOrderSituation(order.id, body);
-        } catch (erro) {
-            alert(erro.message);
-        }
-    }
-}
-
-/* ---------- Pedidos entregues (arquivados) ---------- */
-
-let archivedOrders = [];
-let archivedPage = 1;
-const ARCHIVED_PAGE_SIZE = 10;
-
-function formatArchivedDate(value) {
-    if (!value) return "—";
-    const date = new Date(value);
-    return isNaN(date) ? "—" : date.toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" }).replace(".", "");
-}
-
-function renderArchivedOrders() {
-    const list = document.getElementById("archived-orders-list");
-    if (!list) return;
-
-    const term = document.getElementById("search-archived-orders").value.trim().toLowerCase();
-    const filtered = archivedOrders.filter((order) => !term || [
-        formatOrderNumber(order.number), order.customer,
-        ...orderItemsOf(order).map((item) => item.name),
-    ].some((text) => String(text || "").toLowerCase().includes(term)));
-
-    if (!filtered.length) {
-        list.innerHTML = `<p class="products-empty">${archivedOrders.length ? "Nenhum pedido encontrado." : "Nenhum pedido entregue ainda."}</p>`;
-        return;
-    }
-
-    const totalPages = Math.max(1, Math.ceil(filtered.length / ARCHIVED_PAGE_SIZE));
-    archivedPage = Math.min(Math.max(1, archivedPage), totalPages);
-    const start = (archivedPage - 1) * ARCHIVED_PAGE_SIZE;
-    const page = filtered.slice(start, start + ARCHIVED_PAGE_SIZE);
-
-    list.innerHTML = `
-        <div class="table-wrapper">
-            <table class="products-table table-cards archived-table">
-                <thead>
-                    <tr>
-                        <th>Pedido</th>
-                        <th>Cliente</th>
-                        <th>Itens</th>
-                        <th>Entregue</th>
-                        <th class="finance-th-amount">Valor</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${page.map((order) => `
-                        <tr>
-                            <td data-label="Pedido">${formatOrderNumber(order.number)}</td>
-                            <td class="cell-title">${escapeHtml(order.customer)}</td>
-                            <td data-label="Itens" class="archived-items">${orderItemsOf(order).map((item) => `${Number(item.quantity)}× ${escapeHtml(item.name)}`).join("<br>")}</td>
-                            <td data-label="Entregue">${order.delivered_at ? formatFinanceDate(order.delivered_at) : "—"}</td>
-                            <td class="cell-amount" data-label="Valor">${formatPrice(order.price)}</td>
-                            <td class="cell-actions">
-                                <div class="archived-actions">
-                                    <button type="button" class="order-edit" data-archived-pdf="${order.id}" aria-label="Gerar PDF do pedido ${formatOrderNumber(order.number)}" title="Gerar PDF">
-                                        <i data-lucide="file-down"></i>
-                                    </button>
-                                    <button type="button" class="btn-cancel" data-unarchive="${order.id}">
-                                        <i data-lucide="undo-2"></i>
-                                        Voltar ao quadro
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>`).join("")}
-                </tbody>
-            </table>
-        </div>
-        <div class="table-footer archived-footer">
-            <span role="status">${start + 1}–${start + page.length} de ${filtered.length} ${filtered.length === 1 ? "pedido" : "pedidos"}</span>
-            <nav class="finance-pagination" aria-label="Páginas dos pedidos entregues"${filtered.length <= ARCHIVED_PAGE_SIZE ? " hidden" : ""}>
-                <button type="button" class="btn-cancel" id="archived-previous-page" data-archived-step="-1"${archivedPage === 1 ? " disabled" : ""}>Anterior</button>
-                <span>Página ${archivedPage} de ${totalPages}</span>
-                <button type="button" class="btn-cancel" id="archived-next-page" data-archived-step="1"${archivedPage === totalPages ? " disabled" : ""}>Próxima</button>
-            </nav>
-        </div>`;
-    lucide.createIcons();
-}
-
-async function loadArchivedOrders() {
-    const list = document.getElementById("archived-orders-list");
-    if (!list) return;
-    showSkeleton(list, Array.from({ length: 3 }, () => `<p>${skeletonLine("skeleton-medium")}</p>`).join(""));
-    try {
-        const response = await apiFetch(`${ORDERS_API_URL}/arquivados`);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        archivedOrders = await response.json();
-        if (!list.isConnected) return;
-        list.removeAttribute("aria-busy");
-        renderArchivedOrders();
-    } catch (erro) {
-        console.error("Erro ao carregar pedidos entregues:", erro);
-        if (!list.isConnected) return;
-        list.removeAttribute("aria-busy");
-        list.innerHTML = '<p class="products-empty" role="alert">Não foi possível carregar os pedidos entregues.</p>';
-    }
-}
-
-function initArchivedOrders() {
-    const modal = document.getElementById("archived-orders-modal");
-    const openButton = document.getElementById("open-archived-orders");
-    const list = document.getElementById("archived-orders-list");
-    const search = document.getElementById("search-archived-orders");
-    if (!modal || !openButton) return;
-
-    const close = () => { modal.hidden = true; };
-    modal.querySelectorAll("[data-close-modal]").forEach((button) => button.addEventListener("click", close));
-    modal.addEventListener("click", (event) => { if (event.target === modal) close(); });
-    modal.addEventListener("keydown", (event) => { if (event.key === "Escape") close(); });
-
-    openButton.addEventListener("click", () => {
-        search.value = "";
-        archivedPage = 1;
-        modal.hidden = false;
-        loadArchivedOrders();
-    });
-
-    search.addEventListener("input", () => {
-        archivedPage = 1;
-        renderArchivedOrders();
-    });
-
-    list.addEventListener("click", async (event) => {
-        const step = event.target.closest("[data-archived-step]");
-        if (step && !step.disabled) {
-            archivedPage += Number(step.dataset.archivedStep);
-            renderArchivedOrders();
-            const same = document.getElementById(step.id);
-            (same && !same.disabled ? same : list.querySelector("[data-archived-step]:not(:disabled)"))?.focus();
-            return;
-        }
-
-        const pdf = event.target.closest("[data-archived-pdf]");
-        if (pdf) {
-            const order = archivedOrders.find((o) => String(o.id) === pdf.dataset.archivedPdf);
-            if (order) exportOrderQuotePDF(order);
-            return;
-        }
-
-        const unarchive = event.target.closest("[data-unarchive]");
-        if (!unarchive || unarchive.disabled) return;
-        unarchive.disabled = true;
-        try {
-            const response = await apiFetch(`${ORDERS_API_URL}/${unarchive.dataset.unarchive}/desarquivar`, { method: "PUT" });
-            if (!response.ok) throw new Error();
-            archivedOrders = archivedOrders.filter((o) => String(o.id) !== unarchive.dataset.unarchive);
-            renderArchivedOrders();
-            loadOrders();
-        } catch {
-            alert("Não foi possível voltar o pedido para o quadro.");
-            unarchive.disabled = false;
-        }
-    });
 }
 
 function initOrderFlags() {
@@ -368,16 +107,18 @@ function initOrderFlags() {
         const order = allOrders.find((o) => String(o.id) === button.dataset.id);
         if (!order) return;
 
-        const flag = button.dataset.flag; // paid | delivered
-        const current = flag === "paid" ? order.is_paid : order.is_delivered;
+        const flag = button.dataset.flag; // delivered
+        const current = order.is_delivered;
 
-        if (current && order.status === "concluido") {
+        // Entregue sai do quadro: se já está pago, é excluído
+        if (!current) {
             const ok = await v3dConfirm({
-                title: flag === "paid" ? "Desmarcar pagamento?" : "Desmarcar entrega?",
-                message: `O pedido ${formatOrderNumber(order.number)} volta para "Entrega e pagamento".` +
-                    (flag === "paid" ? " A receita dele sai do Financeiro." : ""),
-                confirmText: "Desmarcar",
-                icon: "undo-2",
+                title: "Marcar como entregue?",
+                message: order.is_paid
+                    ? `O pedido ${formatOrderNumber(order.number)} já está pago: ao marcar a entrega ele é excluído. A receita continua no Financeiro.`
+                    : `O pedido ${formatOrderNumber(order.number)} sai do quadro. O pagamento fica em Financeiro > Falta receber.`,
+                confirmText: order.is_paid ? "Entregar e excluir" : "Marcar como entregue",
+                icon: "truck",
             });
             if (!ok) return;
         }
@@ -499,7 +240,7 @@ function renderOrders(newId = null) {
         const status = list.dataset.status;
 
         const cards = allOrders
-            .filter((order) => order.status === status)
+            .filter((order) => order.status === status && isOnBoard(order))
             .sort((a, b) => a.position - b.position);
 
         // Sem espaços/quebras: o CSS usa :empty para mostrar "Nenhum pedido"
@@ -714,25 +455,23 @@ async function persistColumn(list) {
     const status = list.dataset.status;
     const ids = [...list.querySelectorAll(".order-card")].map((card) => Number(card.dataset.id));
 
-    // Concluído só com pagamento e entrega
-    if (status === "concluido") {
-        const incomplete = ids
-            .map((id) => allOrders.find((o) => Number(o.id) === id))
-            .find((o) => o && o.status !== "concluido" && !isOrderComplete(o));
-        if (incomplete) return handleIncompleteCompletion(incomplete);
-    }
     const startedPrinting = status === "imprimindo"
         ? ids.filter((id) => allOrders.find((o) => Number(o.id) === id)?.status !== "imprimindo")
         : [];
 
     // Atualiza a lista local
+    let changedStage = false;
     ids.forEach((id, index) => {
         const order = allOrders.find((o) => Number(o.id) === id);
         if (order) {
+            if (order.status !== status) changedStage = true;
             order.status = status;
             order.position = index;
         }
     });
+    // O card arrastado foi só movido no DOM: redesenha para mostrar os botões
+    // da nova etapa (ex.: "A entregar" só existe em Entrega)
+    if (changedStage) renderOrders();
 
     try {
         const response = await apiFetch(`${ORDERS_API_URL}/reordenar`, {
@@ -758,8 +497,6 @@ async function moveOrderToStatus(id, newStatus) {
     const order = allOrders.find((o) => String(o.id) === String(id));
     if (!order || order.status === newStatus) return;
 
-    if (newStatus === "concluido" && !isOrderComplete(order)) return handleIncompleteCompletion(order);
-
     // O pedido entra no fim da coluna de destino
     const destination = allOrders
         .filter((o) => o.status === newStatus && o !== order)
@@ -779,12 +516,6 @@ async function moveOrderToStatus(id, newStatus) {
             body: JSON.stringify({ status: newStatus, ids }),
         });
 
-        if (response.status === 409) {
-            const data = await response.json().catch(() => null);
-            alert(data?.erro || "Só é possível concluir pedidos pagos e entregues.");
-            loadOrders();
-            return;
-        }
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
     } catch (erro) {
         console.error("Erro ao mover pedido:", erro);
@@ -2431,7 +2162,6 @@ function initOrdersPage() {
     initOrdersDragAndDrop();
     initOrderStatusSelect();
     initOrderFlags();
-    initArchivedOrders();
     initOrderModals();
     initOrderEditModal();
     initOrderDetailModal();

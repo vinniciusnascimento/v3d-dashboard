@@ -229,7 +229,7 @@ function createFinanceRow(entry) {
             <td class="cell-title">
                 <span class="finance-desc" title="${escapeHtml(entry.description)}">${escapeHtml(entry.description)}</span>
                 ${fromOrder
-            ? `<span class="finance-auto" title="Lançado automaticamente ao concluir o pedido"><i data-lucide="zap"></i>Automático</span>`
+            ? `<span class="finance-auto" title="Lançado automaticamente ao receber o pagamento do pedido"><i data-lucide="zap"></i>Automático</span>`
             : ""}
             </td>
             <td data-label="Categoria">${escapeHtml(entry.category)}</td>
@@ -753,7 +753,7 @@ function installmentBadge(summary) {
 
 // Quanto ainda falta receber de um pedido:
 //  - crédito: o saldo das parcelas (pagas a qualquer momento, mesmo antes de concluir)
-//  - demais formas: o valor inteiro, até o pagamento ser marcado no card do pedido
+//  - demais formas: o valor inteiro, até o pagamento ser marcado em "Falta receber"
 function orderReceivable(order) {
     const total = Number(order.price) || 0;
     if (total <= 0) return { total: 0, received: 0, pending: 0 };
@@ -814,6 +814,7 @@ function renderFinanceReceivablesPage() {
                         <th>Total</th>
                         <th>Recebido</th>
                         <th class="finance-th-amount">A receber</th>
+                        <th aria-label="Ações"></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -821,16 +822,66 @@ function renderFinanceReceivablesPage() {
                         <tr>
                             <td data-label="Pedido">${formatOrderNumber(order.number)}</td>
                             <td class="cell-title">${escapeHtml(order.customer)}</td>
-                            <td data-label="Etapa">${escapeHtml(stageLabel(order.status))}</td>
+                            <td data-label="Etapa">${order.delivered_at
+                                ? `<span class="pay-badge" data-state="paid">Entregue ${formatFinanceDate(order.delivered_at)}</span>`
+                                : escapeHtml(stageLabel(order.status))}</td>
                             <td data-label="Pagamento">${escapeHtml(paymentDescription(order.payment_method, order.installments) || '—')}</td>
                             <td data-label="Total">${formatMoney(total)}</td>
                             <td data-label="Recebido">${formatMoney(received)}</td>
                             <td class="finance-amount cell-amount receivable" data-label="A receber">${formatMoney(pending)}</td>
+                            <td class="receivable-action">${order.payment_method === 'credito'
+                                ? '<span class="receivable-hint">Pelas parcelas</span>'
+                                : `<button type="button" class="btn-cancel receivable-pay" data-pay-order="${order.id}">
+                                       <i data-lucide="circle-check"></i>Marcar como pago
+                                   </button>`}</td>
                         </tr>`).join('')}
                 </tbody>
             </table>
         </div>
         ${financePagerHtml('finance-receivables', 'Páginas do que falta receber', slice, rows.length, 'pedido pendente', 'pedidos pendentes')}`;
+    lucide.createIcons();
+}
+
+// "Marcar como pago" em Falta receber (Pix, débito e dinheiro).
+// Pedido já entregue que fica pago é excluído; a receita entra no Financeiro.
+function initFinanceReceivablePayments() {
+    const container = document.getElementById('finance-receivables');
+    if (!container) return;
+
+    container.addEventListener('click', async (event) => {
+        const button = event.target.closest('[data-pay-order]');
+        if (!button || button.disabled) return;
+
+        const row = financeReceivableRows.find(({ order }) => String(order.id) === button.dataset.payOrder);
+        if (!row) return;
+        const { order, pending } = row;
+
+        const ok = await v3dConfirm({
+            title: 'Marcar como pago?',
+            message: `Pedido ${formatOrderNumber(order.number)} de ${order.customer}: ${formatMoney(pending)} entra no Financeiro com a data de hoje.` +
+                (order.delivered_at ? ' Como já foi entregue, o pedido é excluído.' : ''),
+            confirmText: 'Marcar como pago',
+            icon: 'circle-check',
+        });
+        if (!ok) return;
+
+        button.disabled = true;
+        try {
+            const response = await apiFetch(`${ORDERS_API_URL}/${order.id}/situacao`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ paid: true })
+            });
+            if (!response.ok) throw new Error(await readFinanceError(response, 'Não foi possível marcar o pagamento.'));
+            if (container.isConnected) {
+                loadFinance();
+                loadFinanceInstallmentOrders(true);
+            }
+        } catch (error) {
+            alert(error.message);
+            button.disabled = false;
+        }
+    });
 }
 
 async function loadFinanceInstallmentOrders(quiet = false) {
@@ -844,8 +895,7 @@ async function loadFinanceInstallmentOrders(quiet = false) {
         if (receivables) showSkeleton(receivables, financeTableSkeleton(3));
     }
     try {
-        // Inclui os pedidos entregues (arquivados): as parcelas deles continuam aqui
-        const response = await apiFetch(`${ORDERS_API_URL}?arquivados=1`);
+        const response = await apiFetch(ORDERS_API_URL);
         if (!response.ok) throw new Error('Não foi possível carregar os pedidos parcelados.');
         const orders = await response.json();
         if (requestId !== financeInstallmentOrdersRequestId || !container.isConnected) return;
@@ -1131,6 +1181,7 @@ function initFinancePage() {
         renderFinanceInstallmentOrders();
     });
     initFinanceInstallments();
+    initFinanceReceivablePayments();
     loadFinanceInstallmentOrders();
     initFinanceFilters();
     initFinanceModals();

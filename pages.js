@@ -568,14 +568,10 @@ function ordersPage() {
 <header class="page-header">
     <div>
         <h1>Pedidos</h1>
-        <p>Arraste os pedidos entre as etapas. Só vai para Concluído o que já foi pago e entregue.</p>
+        <p>Arraste os pedidos entre as etapas. Marcou como entregue, o pedido sai do quadro; os pagamentos ficam no Financeiro.</p>
     </div>
 
     <div class="finance-header-actions">
-        <button type="button" class="btn-cancel" id="open-archived-orders">
-            <i data-lucide="archive"></i>
-            Entregues
-        </button>
         <button type="button" class="btn-primary" id="new-order">
             <i data-lucide="plus"></i>
             Novo pedido
@@ -622,49 +618,15 @@ function ordersPage() {
         <div class="column-header">
             <div class="column-title">
                 <span class="column-dot"></span>
-                <h2>Entrega e pagamento</h2>
+                <h2>Entrega</h2>
             </div>
             <span class="column-count">0</span>
         </div>
-        <p class="column-hint">Prontos. Falta entregar ou receber.</p>
+        <p class="column-hint">Prontos para entregar. Marque “Entregue” e o pedido sai do quadro.</p>
         <div class="order-list" data-status="pronto"></div>
     </div>
 
-    <div class="order-column" data-status="concluido">
-        <div class="column-header">
-            <div class="column-title">
-                <span class="column-dot"></span>
-                <h2>Concluído</h2>
-            </div>
-            <span class="column-count">0</span>
-        </div>
-        <p class="column-hint">Pagos e entregues. Saem do quadro 1 dia depois e vão para “Entregues”.</p>
-        <div class="order-list" data-status="concluido"></div>
-    </div>
 </section>
-
-<!-- Histórico: pedidos entregues (arquivados) -->
-<div class="modal-overlay" id="archived-orders-modal" hidden>
-    <div class="product-modal archived-modal" role="dialog" aria-modal="true" aria-labelledby="archived-orders-title">
-        <div class="modal-header">
-            <div>
-                <h2 id="archived-orders-title">Pedidos entregues</h2>
-                <p>Pagos e entregues. Saíram do quadro 1 dia depois de concluídos.</p>
-            </div>
-            <button type="button" class="icon-button" data-close-modal aria-label="Fechar">
-                <i data-lucide="x"></i>
-            </button>
-        </div>
-        <div class="form-body">
-            <div class="search-box">
-                <i data-lucide="search"></i>
-                <input type="search" id="search-archived-orders" aria-label="Buscar pedidos entregues"
-                    placeholder="Buscar por cliente, produto ou número (ex: #012)...">
-            </div>
-            <div id="archived-orders-list" aria-live="polite"></div>
-        </div>
-    </div>
-</div>
 
 <!-- Modal de novo pedido -->
 <div class="modal-overlay" id="order-modal" hidden>

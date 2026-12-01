@@ -1020,7 +1020,6 @@ a.spec-chip:hover {
 .order-column[data-status="imprimindo"]  { --status-color: #2563EB; }
 .order-column[data-status="finalizacao"] { --status-color: #7C3AED; }
 .order-column[data-status="pronto"]      { --status-color: #0F766E; }
-.order-column[data-status="concluido"]   { --status-color: var(--primary); }
 
 /* Coluna que está recebendo o card arrastado */
 .order-column.drag-over {
@@ -1312,7 +1311,6 @@ a.spec-chip:hover {
 .order-detail-badge[data-status="imprimindo"]  { --status-color: #2563EB; }
 .order-detail-badge[data-status="finalizacao"] { --status-color: #7C3AED; }
 .order-detail-badge[data-status="pronto"]      { --status-color: #0F766E; }
-.order-detail-badge[data-status="concluido"]   { --status-color: var(--primary); }
 
 .order-detail-overdue {
   display: inline-flex;
@@ -5220,57 +5218,9 @@ button.order-flag:hover { border-color: var(--flag-color); }
 button.order-flag:focus-visible { outline: 2px solid var(--flag-color); outline-offset: 2px; }
 button.order-flag:disabled { opacity: 0.6; cursor: wait; }
 
-/* Aviso "Falta pouco para concluir" */
-.complete-modal .confirm-body p { margin-bottom: 4px; }
-
-.complete-modal .confirm-icon.complete-icon,
-[data-theme="dark"] .complete-modal .confirm-icon.complete-icon { background: var(--primary-light); color: var(--primary); }
-
-.complete-checklist {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-  margin: 14px 0 0;
-  padding: 0;
-  list-style: none;
-  text-align: left;
-}
-
-.complete-checklist li {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  font-size: 14px;
-}
-
-.complete-checklist label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  cursor: pointer;
-}
-
-.complete-checklist input { width: 18px; height: 18px; accent-color: var(--primary); flex-shrink: 0; }
-.complete-checklist svg { width: 18px; height: 18px; flex-shrink: 0; }
-.complete-checklist li.is-done { color: var(--primary); background: var(--primary-light); border-color: transparent; }
-.complete-checklist li.is-blocked { color: #B45309; background: #FEF3C7; border-color: transparent; }
-[data-theme="dark"] .complete-checklist li.is-blocked { color: #FBBF24; background: #3A2A0A; }
-
-.complete-modal .modal-footer { flex-wrap: wrap; }
-.complete-modal .modal-footer button { display: inline-flex; align-items: center; gap: 8px; }
-.complete-modal .modal-footer button svg { width: 16px; height: 16px; }
-.complete-modal .modal-footer button:disabled { opacity: 0.5; cursor: not-allowed; }
-
-/* Pedidos entregues (arquivados) */
-.archived-modal { max-width: 920px; }
-.archived-modal .form-body { gap: 16px; }
-.archived-items { white-space: normal; font-size: 13px; color: var(--text-muted); }
-.archived-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.archived-actions .btn-cancel { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; padding: 8px 12px; font-size: 13px; }
-.archived-actions svg { width: 16px; height: 16px; }
-.archived-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+/* Falta receber: marcar pagamento */
+.receivable-action { text-align: right; white-space: nowrap; }
+.receivable-pay { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; font-size: 13px; white-space: nowrap; }
+.receivable-pay svg { width: 16px; height: 16px; }
+.receivable-pay:disabled { opacity: 0.6; cursor: wait; }
+.receivable-hint { font-size: 13px; color: var(--text-muted); }

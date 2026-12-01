@@ -5,7 +5,6 @@ import financeRouter, {
     garantirTabelaFinanceiro,
     garantirLucroProdutos,
     sincronizarReceitas,
-    desvincularReceita,
     normalizarPagamento,
     normalizarParcelas,
     listarParcelasPagas,
@@ -13,8 +12,9 @@ import financeRouter, {
     centavos,
     dataValida,
     anexarSituacao,
-    arquivarConcluidos,
-    reabrirSeIncompleto,
+    excluirPedido,
+    excluirSeFinalizado,
+    limparPedidosFinalizados,
     hojeBrasil,
     ETAPAS_PEDIDO
 } from './finance.js';
@@ -331,17 +331,16 @@ router.delete('/produtos/:id', async (req, res) => {
 const CAMPOS_PEDIDO = `*, DATE_FORMAT(paid_at, '%Y-%m-%d') AS paid_at,
                     DATE_FORMAT(delivered_at, '%Y-%m-%d') AS delivered_at`;
 
-// Quadro de pedidos (sem os arquivados). ?arquivados=1 inclui todos (usado pelo Financeiro).
+// Quadro de pedidos. Antes de listar, exclui os que já estão pagos e entregues.
 router.get("/orders", async (req, res) => {
     try {
         await garantirTabelaFinanceiro();
         await garantirTabelaItens();
-        await arquivarConcluidos(db);
+        await limparPedidosFinalizados();
 
-        const todos = req.query.arquivados === '1';
         const [rows] = await db.query(
             `SELECT ${CAMPOS_PEDIDO}
-               FROM orders ${todos ? '' : 'WHERE archived_at IS NULL'}
+               FROM orders
            ORDER BY position ASC, id ASC`
         );
 
@@ -350,45 +349,6 @@ router.get("/orders", async (req, res) => {
     } catch (erro) {
         console.error(erro);
         res.status(500).json({ erro: "Erro ao buscar pedidos" });
-    }
-});
-
-// Histórico "Pedidos entregues": os que saíram do quadro, do mais recente ao mais antigo
-router.get('/orders/arquivados', async (req, res) => {
-    try {
-        await garantirTabelaFinanceiro();
-        await garantirTabelaItens();
-        await arquivarConcluidos(db);
-        const [rows] = await db.query(
-            `SELECT ${CAMPOS_PEDIDO}
-               FROM orders WHERE archived_at IS NOT NULL
-           ORDER BY archived_at DESC, id DESC`
-        );
-        await anexarSituacao(db, rows);
-        res.json(await juntarItens(rows));
-    } catch (erro) {
-        console.error(erro);
-        res.status(500).json({ erro: 'Erro ao buscar pedidos entregues' });
-    }
-});
-
-// Volta um pedido arquivado para a coluna Concluído (fica mais um dia no quadro)
-router.put('/orders/:id/desarquivar', async (req, res) => {
-    try {
-        await garantirTabelaFinanceiro();
-        const [[{ fim }]] = await db.query(
-            "SELECT COALESCE(MAX(position), -1) + 1 AS fim FROM orders WHERE status = 'concluido' AND archived_at IS NULL"
-        );
-        const [result] = await db.query(
-            `UPDATE orders SET archived_at = NULL, completed_at = NOW(), position = ?
-              WHERE id = ? AND archived_at IS NOT NULL`,
-            [fim, req.params.id]
-        );
-        if (!result.affectedRows) return res.status(404).json({ erro: 'Pedido arquivado não encontrado' });
-        res.json({ ok: true });
-    } catch (erro) {
-        console.error(erro);
-        res.status(500).json({ erro: 'Erro ao voltar o pedido para o quadro' });
     }
 });
 
@@ -486,9 +446,10 @@ async function gravarParcela(req, res, criar) {
             await conn.query('UPDATE orders SET installment_sequence = ? WHERE id = ?', [sequencia, order.id]);
         }
         await sincronizarReceitas(conn, [order.id], { atualizar: true });
-        await reabrirSeIncompleto(conn, order.id);
+        // Última parcela paga de um pedido já entregue: o pedido é excluído
+        const excluido = await excluirSeFinalizado(conn, order.id);
         await conn.commit();
-        res.status(criar ? 201 : 200).json({ ok: true });
+        res.status(criar ? 201 : 200).json({ ok: true, excluido });
     } catch (error) {
         if (conn) await conn.rollback().catch(() => {});
         console.error(error);
@@ -542,30 +503,10 @@ router.put("/orders/reordenar", async (req, res) => {
         conn = await db.getConnection();
         await conn.beginTransaction();
 
-        // Só entra em "concluido" o pedido que já está pago e entregue
-        if (status === 'concluido' && ids.length) {
-            const [entrando] = await conn.query(
-                "SELECT * FROM orders WHERE id IN (?) AND status <> 'concluido' FOR UPDATE", [ids]
-            );
-            await anexarSituacao(conn, entrando);
-            const pendentes = entrando.filter((p) => !p.is_paid || !p.is_delivered);
-            if (pendentes.length) {
-                await conn.rollback();
-                return res.status(409).json({
-                    erro: 'Só é possível concluir pedidos pagos e entregues.',
-                    pendentes: pendentes.map((p) => ({ id: p.id, paid: p.is_paid, delivered: p.is_delivered }))
-                });
-            }
-        }
-
-        // completed_at marca quando o pedido entrou em Concluído (conta o dia até arquivar)
         for (let i = 0; i < ids.length; i++) {
             await conn.query(
-                `UPDATE orders
-                    SET completed_at = IF(? = 'concluido', IF(status = 'concluido', completed_at, NOW()), NULL),
-                        status = ?, position = ?
-                  WHERE id = ?`,
-                [status, status, i, ids[i]]
+                'UPDATE orders SET status = ?, position = ?, completed_at = NULL, archived_at = NULL WHERE id = ?',
+                [status, i, ids[i]]
             );
         }
 
@@ -595,15 +536,14 @@ router.put("/orders/reordenar", async (req, res) => {
 });
 
 // Marca / desmarca pagamento e entrega de um pedido.
-// Corpo: { paid?: boolean, delivered?: boolean, concluir?: boolean }
+// Corpo: { paid?: boolean, delivered?: boolean }
 //  - paid só vale fora do crédito (no crédito o pagamento vem das parcelas)
-//  - pago e entregue em "pronto" (ou com concluir) -> vai para "concluido"
-//  - em "concluido" e deixou de estar pago/entregue -> volta para "pronto"
+//  - ficou pago e entregue -> o pedido é excluído (a receita fica no Financeiro)
+//    e a resposta é { id, excluido: true }
 router.put('/orders/:id/situacao', async (req, res) => {
-    const { paid, delivered, concluir = false } = req.body || {};
+    const { paid, delivered } = req.body || {};
     if ((paid !== undefined && typeof paid !== 'boolean') ||
-        (delivered !== undefined && typeof delivered !== 'boolean') ||
-        typeof concluir !== 'boolean') {
+        (delivered !== undefined && typeof delivered !== 'boolean')) {
         return res.status(400).json({ erro: 'Dados inválidos' });
     }
 
@@ -633,25 +573,10 @@ router.put('/orders/:id/situacao', async (req, res) => {
             await conn.query('UPDATE orders SET delivered_at = IF(?, COALESCE(delivered_at, ?), NULL) WHERE id = ?', [delivered, hoje, pedido.id]);
         }
 
-        const [[atual]] = await conn.query('SELECT * FROM orders WHERE id = ?', [pedido.id]);
-        await anexarSituacao(conn, [atual]);
-        const completo = atual.is_paid && atual.is_delivered;
-
-        let destino = null;
-        if (completo && (atual.status === 'pronto' || concluir)) destino = 'concluido';
-        if (!completo && atual.status === 'concluido') destino = 'pronto';
-        if (destino && destino !== atual.status) {
-            const [[{ fim }]] = await conn.query(
-                'SELECT COALESCE(MAX(position), -1) + 1 AS fim FROM orders WHERE status = ?', [destino]
-            );
-            await conn.query(
-                'UPDATE orders SET status = ?, position = ?, completed_at = IF(? = \'concluido\', NOW(), NULL), archived_at = NULL WHERE id = ?',
-                [destino, fim, destino, atual.id]
-            );
-        }
-
         await sincronizarReceitas(conn, [pedido.id], { atualizar: true });
+        const excluido = await excluirSeFinalizado(conn, pedido.id);
         await conn.commit();
+        if (excluido) return res.json({ id: pedido.id, excluido: true });
 
         const [[final]] = await db.query(`SELECT ${CAMPOS_PEDIDO} FROM orders WHERE id = ?`, [pedido.id]);
         await anexarSituacao(db, [final]);
@@ -726,8 +651,6 @@ router.put("/orders/:id", async (req, res) => {
 
         // Pedido já pago: o valor da receita acompanha a edição
         await sincronizarReceitas(conn, [id], { atualizar: true });
-        // Ex.: trocou Pix (pago) por crédito sem parcelas: deixa de estar concluído
-        await reabrirSeIncompleto(conn, id);
 
         await conn.commit();
         res.json({ message: "Pedido atualizado" });
@@ -756,11 +679,8 @@ router.delete("/orders/:id", async (req, res) => {
             return res.status(404).json({ erro: "Pedido não encontrado" });
         }
 
-        // A receita de um pedido concluído continua no Financeiro.
-        await desvincularReceita(conn, id);
-        await conn.query('DELETE FROM order_installment_payments WHERE order_id = ?', [id]);
-        await conn.query('DELETE FROM order_items WHERE order_id = ?', [id]);
-        await conn.query('DELETE FROM orders WHERE id = ?', [id]);
+        // A receita do pedido continua no Financeiro.
+        await excluirPedido(conn, id);
         await conn.commit();
 
         res.json({ message: "Pedido excluído com sucesso" });

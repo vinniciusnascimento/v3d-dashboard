@@ -235,7 +235,7 @@ function getOverviewOrderSummary(orders, today) {
     let open = 0;
 
     for (const order of orders) {
-        if (order.status === "concluido") continue;
+        if (order.is_delivered) continue; // entregue: só falta receber
         open++;
 
         const deadline = parseDeadline(order.deadline);
