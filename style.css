@@ -1686,7 +1686,9 @@ a.spec-chip:hover {
   .receivables-total { align-items: flex-start; }
 }
 
-#finance-list + .table-footer {
+#finance-list + .table-footer,
+#finance-receivables .table-footer,
+#finance-order-installments .table-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

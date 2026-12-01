@@ -699,6 +699,46 @@ function initFinanceModals() {
    ============================================================ */
 let financeInstallmentOrders = [];
 let financeInstallmentOrdersRequestId = 0;
+let financeReceivableRows = [];
+let financeReceivablesPage = 1;
+let financeInstallmentsPage = 1;
+
+/* ---------- Páginas das tabelas "Falta receber" e "Parcelas dos pedidos" ----------
+   Mesmo funcionamento da lista de lançamentos: 10 por página, Anterior / Próxima. */
+
+function financePageSlice(list, page) {
+    const totalPages = Math.max(1, Math.ceil(list.length / FINANCE_PAGE_SIZE));
+    const current = Math.min(Math.max(1, page), totalPages);
+    const start = (current - 1) * FINANCE_PAGE_SIZE;
+    return { page: current, totalPages, start, items: list.slice(start, start + FINANCE_PAGE_SIZE) };
+}
+
+// Rodapé com a contagem e os botões. `name` vira o prefixo dos ids dos botões.
+function financePagerHtml(name, label, slice, total, singular, plural) {
+    const { page, totalPages, start, items } = slice;
+    return `
+        <div class="table-footer">
+            <span role="status">${start + 1}–${start + items.length} de ${total} ${total === 1 ? singular : plural}</span>
+            <nav class="finance-pagination" aria-label="${label}"${total <= FINANCE_PAGE_SIZE ? " hidden" : ""}>
+                <button type="button" class="btn-cancel" id="${name}-previous-page" data-pager-step="-1"${page === 1 ? " disabled" : ""}>Anterior</button>
+                <span>Página ${page} de ${totalPages}</span>
+                <button type="button" class="btn-cancel" id="${name}-next-page" data-pager-step="1"${page === totalPages ? " disabled" : ""}>Próxima</button>
+            </nav>
+        </div>`;
+}
+
+// Liga os botões de página de um container; `onStep` muda a página e redesenha.
+function bindFinancePager(container, onStep) {
+    container.addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-pager-step]");
+        if (!button || button.disabled) return;
+        onStep(Number(button.dataset.pagerStep));
+        // Na primeira/última página o botão clicado fica desativado: o foco vai para o outro
+        const same = document.getElementById(button.id);
+        const target = same && !same.disabled ? same : container.querySelector("button[data-pager-step]:not(:disabled)");
+        target?.focus();
+    });
+}
 
 function installmentBadge(summary) {
     if (!summary) return '—';
@@ -744,11 +784,22 @@ function renderFinanceReceivables(orders) {
     renderFinanceProjections();
 
     container.removeAttribute('aria-busy');
+    financeReceivableRows = rows;
+    renderFinanceReceivablesPage();
+}
+
+function renderFinanceReceivablesPage() {
+    const container = document.getElementById('finance-receivables');
+    if (!container) return;
+
+    const rows = financeReceivableRows;
     if (!rows.length) {
         container.innerHTML = '<p class="products-empty">Nenhum valor pendente: todos os pedidos estão pagos.</p>';
         return;
     }
 
+    const slice = financePageSlice(rows, financeReceivablesPage);
+    financeReceivablesPage = slice.page;
     const stageLabel = (value) => ORDER_STATUSES.find((s) => s.value === value)?.label || value;
 
     container.innerHTML = `
@@ -766,7 +817,7 @@ function renderFinanceReceivables(orders) {
                     </tr>
                 </thead>
                 <tbody>
-                    ${rows.map(({ order, total, received, pending }) => `
+                    ${slice.items.map(({ order, total, received, pending }) => `
                         <tr>
                             <td data-label="Pedido">${formatOrderNumber(order.number)}</td>
                             <td class="cell-title">${escapeHtml(order.customer)}</td>
@@ -779,7 +830,7 @@ function renderFinanceReceivables(orders) {
                 </tbody>
             </table>
         </div>
-        <p class="receivables-count">${rows.length} ${rows.length === 1 ? 'pedido pendente' : 'pedidos pendentes'}</p>`;
+        ${financePagerHtml('finance-receivables', 'Páginas do que falta receber', slice, rows.length, 'pedido pendente', 'pedidos pendentes')}`;
 }
 
 async function loadFinanceInstallmentOrders(quiet = false) {
@@ -811,9 +862,7 @@ async function loadFinanceInstallmentOrders(quiet = false) {
 
         renderFinanceReceivables(orders);
         financeInstallmentOrders = installmentOrders;
-        container.innerHTML = financeInstallmentOrders.length ? '<div class="table-wrapper"><table class="products-table table-cards installments-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Parcelas pagas</th><th>Total</th><th>Parcelas previstas</th><th></th></tr></thead><tbody>' + financeInstallmentOrders.map(order =>
-            '<tr><td data-label="Pedido">' + formatOrderNumber(order.number) + '</td><td class="cell-title">' + escapeHtml(order.customer) + '</td><td class="cell-amount">' + installmentBadge(order.installmentSummary) + '</td><td data-label="Total">' + formatMoney(order.price) + '</td><td data-label="Parcelas previstas">' + (Number(order.installments) || 1) + 'x</td><td class="cell-actions"><button type="button" class="order-installments-btn btn-cancel" data-id="' + order.id + '">Gerenciar parcelas</button></td></tr>'
-        ).join('') + '</tbody></table></div>' : '<p class="products-empty">Nenhum pedido no crédito encontrado.</p>';
+        renderFinanceInstallmentOrders();
     } catch (error) {
         if (requestId === financeInstallmentOrdersRequestId && container.isConnected) {
             container.textContent = error.message;
@@ -831,6 +880,47 @@ async function loadFinanceInstallmentOrders(quiet = false) {
         }
     }
 }
+function renderFinanceInstallmentOrders() {
+    const container = document.getElementById('finance-order-installments');
+    if (!container) return;
+
+    const orders = financeInstallmentOrders;
+    if (!orders.length) {
+        container.innerHTML = '<p class="products-empty">Nenhum pedido no crédito encontrado.</p>';
+        return;
+    }
+
+    const slice = financePageSlice(orders, financeInstallmentsPage);
+    financeInstallmentsPage = slice.page;
+    container.innerHTML = `
+        <div class="table-wrapper">
+            <table class="products-table table-cards installments-table">
+                <thead>
+                    <tr>
+                        <th>Pedido</th>
+                        <th>Cliente</th>
+                        <th>Parcelas pagas</th>
+                        <th>Total</th>
+                        <th>Parcelas previstas</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${slice.items.map((order) => `
+                        <tr>
+                            <td data-label="Pedido">${formatOrderNumber(order.number)}</td>
+                            <td class="cell-title">${escapeHtml(order.customer)}</td>
+                            <td class="cell-amount">${installmentBadge(order.installmentSummary)}</td>
+                            <td data-label="Total">${formatMoney(order.price)}</td>
+                            <td data-label="Parcelas previstas">${Number(order.installments) || 1}x</td>
+                            <td class="cell-actions"><button type="button" class="order-installments-btn btn-cancel" data-id="${order.id}">Gerenciar parcelas</button></td>
+                        </tr>`).join('')}
+                </tbody>
+            </table>
+        </div>
+        ${financePagerHtml('finance-installments', 'Páginas das parcelas dos pedidos', slice, orders.length, 'pedido no crédito', 'pedidos no crédito')}`;
+}
+
 function renderInstallmentPayments(list, summary) {
     const { installments, received, pending, total } = summary;
     const progress = total > 0 ? Math.min(100, Math.round(received / total * 100)) : 0;
@@ -1028,6 +1118,16 @@ function initFinancePage() {
         financeCurrentPage = Math.max(1, financeCurrentPage + Number(button.dataset.pageStep));
         renderFinanceList();
         document.getElementById(button.id).focus();
+    });
+    financeReceivablesPage = 1;
+    financeInstallmentsPage = 1;
+    bindFinancePager(document.getElementById("finance-receivables"), (step) => {
+        financeReceivablesPage += step;
+        renderFinanceReceivablesPage();
+    });
+    bindFinancePager(document.getElementById("finance-order-installments"), (step) => {
+        financeInstallmentsPage += step;
+        renderFinanceInstallmentOrders();
     });
     initFinanceInstallments();
     loadFinanceInstallmentOrders();
