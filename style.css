@@ -5022,3 +5022,136 @@ html.modal-open body {
 @media (prefers-reduced-motion: reduce) {
   .modal-overlay { backdrop-filter: none; }
 }
+
+/* ============================================================
+   Calculadora de preços
+   ============================================================ */
+.calc-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 16px;
+  align-items: start;
+}
+
+.calc-main .overview-section:last-child { margin-bottom: 0; }
+
+.calc-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.calc-grid + .calc-grid { margin-top: 16px; }
+.calc-grid-3 { grid-template-columns: repeat(3, 1fr); }
+.calc-description { margin-bottom: 16px; }
+
+.calc-spool-hint {
+  display: block;
+  margin-top: 10px;
+}
+
+.calc-spool-hint.is-warning { color: #B45309; font-weight: 600; }
+[data-theme="dark"] .calc-spool-hint.is-warning { color: #FBBF24; }
+
+.calc-add-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px 90px auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.calc-add-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 45px;
+  font-weight: 600;
+}
+
+.calc-add-button svg { width: 16px; height: 16px; }
+
+.calc-adds-empty { margin-top: 14px; }
+.calc-adds-table { margin-top: 14px; }
+.calc-adds-table td { padding: 10px 14px; }
+.calc-adds-table td:first-child { white-space: normal; }
+.calc-adds-action { width: 1%; text-align: right; }
+
+/* Resumo do preço (fica parado ao rolar no computador) */
+.calc-summary {
+  position: sticky;
+  top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-bottom: 0;
+}
+
+.calc-summary h2 { font-size: 19px; font-weight: 600; }
+
+.calc-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.calc-breakdown div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.calc-breakdown dt { color: var(--text-muted); }
+.calc-breakdown dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+.calc-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--primary-light);
+}
+
+.calc-total span { font-size: 14px; font-weight: 600; }
+
+.calc-total strong {
+  font-size: 28px;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.calc-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.calc-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.calc-actions button svg { width: 18px; height: 18px; }
+.calc-actions button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+@media (max-width: 1100px) {
+  .calc-layout { grid-template-columns: minmax(0, 1fr); }
+  .calc-summary { position: static; }
+}
+
+@media (max-width: 600px) {
+  .calc-grid,
+  .calc-grid-3 { grid-template-columns: minmax(0, 1fr); }
+  .calc-add-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .calc-add-row .form-group:first-child,
+  .calc-add-button { grid-column: 1 / -1; }
+}

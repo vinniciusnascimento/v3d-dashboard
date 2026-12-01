@@ -37,6 +37,7 @@ const PAGE_ROUTES = {
     financeiro: () => financePage(),
     orcamentos: () => budgetsPage(),
     promocoes: () => promotionsPage(),
+    calculadora: () => calculatorPage(),
 };
 let currentRoute = null;
 
