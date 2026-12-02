@@ -5787,3 +5787,218 @@ button.order-flag:disabled { opacity: 0.6; cursor: wait; }
 .receivable-pay { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; font-size: 13px; white-space: nowrap; }
 .receivable-pay svg { width: 16px; height: 16px; }
 .receivable-pay:disabled { opacity: 0.6; cursor: wait; }
+
+/* ============================================================
+   Ordem de impressão
+   ============================================================ */
+
+.print-queue-status:empty {
+  display: none;
+}
+
+.print-queue-status {
+  margin-bottom: 16px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.print-queue-status.is-error {
+  color: #B42318;
+}
+
+[data-theme="dark"] .print-queue-status.is-error {
+  color: #FDA29B;
+}
+
+.print-queue-section {
+  --status-color: #D97706;
+  margin-bottom: 28px;
+  padding: 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.print-queue-section[data-status="imprimindo"] {
+  --status-color: #2563EB;
+}
+
+.print-queue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.print-queue-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.print-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  list-style: none;
+}
+
+.print-queue-empty {
+  padding: 28px 16px;
+  border: 2px dashed var(--border);
+  border-radius: 10px;
+  color: var(--text-muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+.print-queue-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: start;
+  padding: 16px;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--status-color);
+  border-radius: 10px;
+}
+
+.print-queue-card.is-next {
+  box-shadow: 0 0 0 1px var(--status-color);
+}
+
+.print-queue-position {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-family: "Outfit", sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--status-color);
+}
+
+.print-queue-position svg {
+  width: 18px;
+  height: 18px;
+}
+
+.print-queue-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.print-queue-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.print-queue-title h3 {
+  flex-basis: 100%;
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.print-queue-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--primary-light);
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.print-queue-items {
+  list-style: none;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.print-queue-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.print-queue-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.print-queue-meta svg {
+  width: 14px;
+  height: 14px;
+}
+
+.print-queue-files {
+  margin-top: 4px;
+}
+
+.print-queue-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.print-queue-actions > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  white-space: nowrap;
+}
+
+.print-queue-actions > button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.print-queue-move {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.print-queue-move .icon-button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+@media (max-width: 700px) {
+  .print-queue-section {
+    padding: 14px;
+  }
+
+  .print-queue-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .print-queue-actions {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .print-queue-actions > button {
+    flex: 1 1 140px;
+  }
+}

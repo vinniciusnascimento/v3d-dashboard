@@ -36,6 +36,7 @@ const PAGE_ROUTES = {
     "arquivos-stl-3mf": () => modelFilesPage(),
     filamentos: () => filamentsPage(),
     pedidos: () => ordersPage(),
+    "ordem-de-impressao": () => printQueuePage(),
     financeiro: () => financePage(),
     orcamentos: () => budgetsPage(),
     promocoes: () => promotionsPage(),
