@@ -37,9 +37,10 @@ import {
     inserirPedido,
     liberarNumeroPedido
 } from './orders-core.js';
-import { garantirColunaGramas, lerPartes, colunasPartes, partesDoProduto } from './product-filaments.js';
+import { garantirColunaGramas, lerPartes, colunasPartes, partesDoProduto, lerTempo } from './product-filaments.js';
 
 const ERRO_GRAMAS = 'Filamento por unidade: cada filamento precisa de um número inteiro de gramas (1 a 100000), até 10 filamentos';
+const ERRO_TEMPO = 'Informe o tempo de impressão em horas e minutos (até 1666 h por unidade).';
 
 const router = express.Router();
 
@@ -208,6 +209,8 @@ router.post("/produtos", receberImagem, async (req, res) => {
             return res.status(400).json({ erro: ERRO_GRAMAS });
         }
         const filamento = colunasPartes(parts ?? []);
+        const tempo = lerTempo(req.body);
+        if (tempo.error) return res.status(400).json({ erro: ERRO_TEMPO });
 
         const vitrine = lerCamposVitrine(req.body, price);
         if (vitrine.error) return res.status(400).json({ erro: vitrine.error });
@@ -223,10 +226,10 @@ router.post("/produtos", receberImagem, async (req, res) => {
         await garantirEstruturaVitrine();
         const [result] = await db.query(
             `INSERT INTO products (name, \`desc\`, category, price, profit, size, material, colors, makerworld_url,
-                                   filament_grams, filament_parts, image)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                   filament_grams, filament_parts, print_minutes, image)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [name, desc, categoria, price || null, lucro, size, material, colors, makerworldUrl,
-             filamento.total, filamento.json, file ? file.originalname : null]
+             filamento.total, filamento.json, tempo.minutes ?? null, file ? file.originalname : null]
         );
 
         await gravarEtiquetas(db, result.insertId, vitrine.tags ?? [categoria]);
@@ -257,6 +260,9 @@ router.put('/produtos/:id', receberImagem, async (req, res) => {
         }
         const temFilamento = parts !== null;
         const filamento = colunasPartes(parts ?? []);
+        // Sem o campo (cliente antigo) o tempo atual é mantido
+        const tempo = lerTempo(req.body);
+        if (tempo.error) return res.status(400).json({ erro: ERRO_TEMPO });
 
         const vitrine = lerCamposVitrine(req.body, price);
         if (vitrine.error) return res.status(400).json({ erro: vitrine.error });
@@ -278,11 +284,13 @@ router.put('/produtos/:id', receberImagem, async (req, res) => {
                     size = ?, material = ?, colors = ?, makerworld_url = ?,
                     filament_grams = IF(?, ?, filament_grams),
                     filament_parts = IF(?, ?, filament_parts),
+                    print_minutes = IF(?, ?, print_minutes),
                     image = COALESCE(?, image)
               WHERE id = ?`,
             [name, desc, categoria, price || null, temLucro, temLucro ? lucro : null,
              size, material, colors, makerworldUrl,
-             temFilamento, filamento.total, temFilamento, filamento.json, image, id]
+             temFilamento, filamento.total, temFilamento, filamento.json,
+             !tempo.keep, tempo.minutes ?? null, image, id]
         );
 
         if (result.affectedRows === 0) {

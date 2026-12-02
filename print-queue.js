@@ -10,6 +10,7 @@
 
 let printQueueOrders = [];
 let printQueueBusy = false;
+let printQueueAiReasons = new Map(); // id do pedido → motivo dado pela IA
 
 async function printQueuePage() {
     removeClasses();
@@ -24,7 +25,23 @@ async function printQueuePage() {
                 <h1>Ordem de impressão</h1>
                 <p>A fila do que imprimir, na ordem. Use as setas para mudar a vez; ao começar, o pedido vai para Imprimindo no quadro de pedidos.</p>
             </div>
+            <div class="finance-header-actions">
+                <button type="button" class="btn-primary" id="print-queue-ai-button">
+                    <i data-lucide="sparkles"></i><span>IA organizadora</span>
+                </button>
+            </div>
         </header>
+        <section id="print-queue-ai" class="print-queue-ai" aria-labelledby="print-queue-ai-title" hidden>
+            <div class="print-queue-ai-head">
+                <h2 id="print-queue-ai-title"><i data-lucide="sparkles" aria-hidden="true"></i>Fila organizada pela IA</h2>
+                <div class="print-queue-ai-actions">
+                    <button type="button" class="btn-cancel" id="print-queue-ai-undo"><i data-lucide="undo-2"></i>Desfazer</button>
+                    <button type="button" class="icon-button" id="print-queue-ai-close" aria-label="Fechar aviso da IA"><i data-lucide="x"></i></button>
+                </div>
+            </div>
+            <p id="print-queue-ai-summary"></p>
+            <p id="print-queue-ai-note" class="form-hint" hidden>Alguns produtos não têm tempo de impressão cadastrado; a IA estimou pelo filamento. Cadastre o tempo em Produtos para uma ordem mais precisa.</p>
+        </section>
         <p id="print-queue-status" class="print-queue-status" role="status"></p>
         <section class="print-queue-section" data-status="imprimindo" aria-labelledby="print-queue-now-title">
             <div class="print-queue-head">
@@ -47,7 +64,66 @@ async function printQueuePage() {
         showSkeleton(list, `<li class="print-queue-card" aria-hidden="true">${skeletonLine("skeleton-short")}${skeletonLine()}</li>`);
     });
 
+    printQueueAiReasons = new Map();
+    const aiButton = document.getElementById("print-queue-ai-button");
+    aiButton.addEventListener("click", () => organizePrintQueueWithAi(aiButton));
+    document.getElementById("print-queue-ai-close").addEventListener("click", () => {
+        document.getElementById("print-queue-ai").hidden = true;
+    });
+
     await loadPrintQueue();
+}
+
+/* ---------- IA organizadora (Groq, pelo servidor) ---------- */
+async function organizePrintQueueWithAi(button) {
+    if (printQueueBusy) return;
+    const label = button.querySelector("span");
+    const panel = document.getElementById("print-queue-ai");
+    printQueueBusy = true;
+    button.disabled = true;
+    label.textContent = "Organizando…";
+    printQueueStatus("A IA está analisando os pedidos, prazos e tempos de impressão…");
+    renderPrintQueue();
+    try {
+        const response = await apiFetch("/api/ordem-impressao/ia", { method: "POST" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.erro || "A IA não conseguiu organizar a fila.");
+        if (!document.getElementById("print-queue-ai")) return;
+
+        printQueueAiReasons = new Map(data.ordem.map((item) => [String(item.id), item.motivo]));
+        document.getElementById("print-queue-ai-summary").textContent = data.resumo || "A fila foi reorganizada.";
+        document.getElementById("print-queue-ai-note").hidden = !data.sem_tempo;
+        const undo = document.getElementById("print-queue-ai-undo");
+        undo.hidden = false;
+        undo.onclick = () => undoAiOrder(data.anterior, undo);
+        panel.hidden = false;
+        printQueueStatus("Pronto: a IA organizou a fila e a nova ordem já foi salva.");
+        await loadPrintQueue();
+    } catch (erro) {
+        printQueueStatus(erro.message, true);
+    } finally {
+        printQueueBusy = false;
+        button.disabled = false;
+        label.textContent = "IA organizadora";
+        renderPrintQueue();
+    }
+}
+
+async function undoAiOrder(previousIds, undo) {
+    const waiting = new Set(printQueueOf("aguardando").map((order) => Number(order.id)));
+    // Pedidos que já saíram da fila ficam de fora; os que entraram depois vão para o fim
+    const ids = previousIds.filter((id) => waiting.has(id));
+    for (const id of waiting) if (!ids.includes(id)) ids.push(id);
+    const saved = await runQueueChange(async () => {
+        await saveQueueColumn("aguardando", ids);
+        await loadPrintQueue();
+    }, "A ordem de antes da IA foi restaurada.");
+    if (saved) {
+        printQueueAiReasons = new Map();
+        undo.hidden = true;
+        document.getElementById("print-queue-ai-summary").textContent = "Você desfez a organização da IA.";
+        renderPrintQueue();
+    }
 }
 
 function printQueueStatus(message, isError = false) {
@@ -102,6 +178,7 @@ function printQueueCard(order, index, status, total) {
                     ${items.map((item) => `<li><strong>${Number(item.quantity)}×</strong> ${escapeHtml(item.name)}</li>`).join("")}
                 </ul>
                 ${order.notes ? `<p class="order-notes">${escapeHtml(order.notes)}</p>` : ""}
+                ${waiting && printQueueAiReasons.has(String(order.id)) ? `<p class="print-queue-reason"><i data-lucide="sparkles" aria-hidden="true"></i><span><strong>IA:</strong> ${escapeHtml(printQueueAiReasons.get(String(order.id)))}</span></p>` : ""}
                 <div class="print-queue-meta">
                     <span class="order-deadline${overdue ? " overdue" : ""}">
                         <i data-lucide="${overdue ? "alarm-clock" : "calendar"}"></i>${deadline ? `${overdue ? "Atrasado · " : "Entrega "}${formatDeadline(deadline)}` : "Sem prazo"}
@@ -182,6 +259,7 @@ function moveInQueue(order, step) {
     const to = from + step;
     if (from < 0 || to < 0 || to >= queue.length) return;
     [queue[from], queue[to]] = [queue[to], queue[from]];
+    printQueueAiReasons = new Map(); // a ordem mudou à mão: os motivos da IA não valem mais
     queue.forEach((item, index) => { item.position = index; });
     return runQueueChange(
         () => saveQueueColumn("aguardando", queue.map((item) => Number(item.id))),

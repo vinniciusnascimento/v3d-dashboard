@@ -7,6 +7,7 @@ import db from './db.js';
 import filament from './filament.js'
 import filamentUsage from './filament-usage.js';
 import filamentPublic from './filament-public.js';
+import printAi from './print-ai.js';
 import { auth, hasSession, requireSameOrigin, requireSession } from './auth.js';
 
 const app = express();
@@ -37,6 +38,7 @@ app.use('/api/arquivos-3d', requireSession, modelFiles);
 app.use('/api', requireSession, express.json(), routes);
 app.use('/api', requireSession, express.json(), filament);
 app.use('/api', requireSession, express.json(), filamentUsage);
+app.use('/api', requireSession, express.json(), printAi);
 
 if (!process.env.VERCEL) {
     for (const asset of ['app.js', 'auth.js', 'budgets.js', 'calculator.js', 'filament.html', 'filament-detail.js', 'filaments.js', 'finance.js', 'model-files.js', 'modals.js', 'orders.js', 'overview.js', 'pages.js', 'print-queue.js', 'promotions.js', 'style.css']) {

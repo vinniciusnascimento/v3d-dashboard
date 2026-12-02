@@ -299,6 +299,33 @@ function createFilamentPartsField({ list, addBtn }) {
 }
 
 // "40 g + 10 g (50 g no total)" ou "45 g"
+/* ---------- Tempo de impressão (horas + minutos → minutos) ---------- */
+function readPrintTime(prefix) {
+    const hours = document.getElementById(`${prefix}-print-hours`).value.trim();
+    const minutes = document.getElementById(`${prefix}-print-minutes`).value.trim();
+    if (!hours && !minutes) return { value: "" };
+    const h = Number(hours || 0);
+    const m = Number(minutes || 0);
+    if (!Number.isInteger(h) || !Number.isInteger(m) || h < 0 || m < 0 || m > 59 || h * 60 + m < 1 || h * 60 + m > 100000) {
+        return { error: "Tempo de impressão: use horas inteiras e de 0 a 59 minutos." };
+    }
+    return { value: String(h * 60 + m) };
+}
+
+function setPrintTime(prefix, total) {
+    const minutes = Number(total) || 0;
+    document.getElementById(`${prefix}-print-hours`).value = minutes ? Math.floor(minutes / 60) : "";
+    document.getElementById(`${prefix}-print-minutes`).value = minutes ? minutes % 60 : "";
+}
+
+function formatPrintTime(total) {
+    const minutes = Number(total) || 0;
+    if (!minutes) return "";
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return [h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ");
+}
+
 function formatFilamentParts(parts) {
     if (!Array.isArray(parts) || !parts.length) return "";
     if (parts.length === 1) return `${parts[0]} g`;
@@ -1037,6 +1064,8 @@ function initProductForm() {
         const imageFile = document.querySelector("#product-image").files[0];
         const { parts, error: partsError } = newFilamentParts.get();
         if (partsError) return alert(partsError);
+        const printTime = readPrintTime("product");
+        if (printTime.error) return alert(printTime.error);
         const tags = newTagPicker.get();
         if (!tags.length) return alert("Escolha pelo menos uma etiqueta.");
 
@@ -1053,6 +1082,7 @@ function initProductForm() {
         formData.append("makerworld_url", document.querySelector("#product-makerworld").value.trim());
         formData.append("colors", JSON.stringify(newColorsField.get()));
         formData.append("filament_parts", parts);
+        formData.append("print_minutes", printTime.value);
 
         if (imageFile) formData.append("image", imageFile);
 
@@ -1129,6 +1159,7 @@ function initActionModals() {
         imageInput.value = "";
         editColorsField.set(parseColors(produto.colors));
         editFilamentParts.set(produto.filament_parts);
+        setPrintTime("edit", produto.print_minutes);
 
         editModal.hidden = false;
     }
@@ -1157,6 +1188,11 @@ function initActionModals() {
         const partsText = formatFilamentParts(produto.filament_parts);
         gramsBox.textContent = partsText || "Não cadastrado.";
         gramsBox.classList.toggle("is-empty", !partsText);
+
+        const timeBox = document.getElementById("product-detail-print-time");
+        const timeText = formatPrintTime(produto.print_minutes);
+        timeBox.textContent = timeText || "Não cadastrado.";
+        timeBox.classList.toggle("is-empty", !timeText);
 
         const link = makerworldLinkHtml(produto.makerworld_url);
         const linkBox = document.getElementById("product-detail-makerworld");
@@ -1218,6 +1254,8 @@ function initActionModals() {
 
         const { parts, error: partsError } = editFilamentParts.get();
         if (partsError) return alert(partsError);
+        const printTime = readPrintTime("edit");
+        if (printTime.error) return alert(printTime.error);
 
         const tags = editTagPicker.get();
         if (!tags.length) return alert("Escolha pelo menos uma etiqueta.");
@@ -1235,6 +1273,7 @@ function initActionModals() {
         formData.append("makerworld_url", makerworld.value.trim());
         formData.append("colors", JSON.stringify(editColorsField.get()));
         formData.append("filament_parts", parts);
+        formData.append("print_minutes", printTime.value);
 
         if (imageInput.files[0]) formData.append("image", imageInput.files[0]);
 

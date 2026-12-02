@@ -6002,3 +6002,115 @@ button.order-flag:disabled { opacity: 0.6; cursor: wait; }
     flex: 1 1 140px;
   }
 }
+
+/* ---------- IA organizadora ---------- */
+.print-queue-ai {
+  margin-bottom: 20px;
+  padding: 16px 18px;
+  background: var(--primary-light);
+  border: 1px solid var(--primary);
+  border-radius: 12px;
+}
+
+.print-queue-ai[hidden],
+.print-queue-ai [hidden] {
+  display: none;
+}
+
+.print-queue-ai-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.print-queue-ai-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.print-queue-ai-head h2 svg {
+  width: 18px;
+  height: 18px;
+}
+
+.print-queue-ai-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.print-queue-ai-actions .btn-cancel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.print-queue-ai-actions svg {
+  width: 16px;
+  height: 16px;
+}
+
+.print-queue-ai p {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.print-queue-ai .form-hint {
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.print-queue-reason {
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--primary-light);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.print-queue-reason svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  color: var(--primary);
+}
+
+#print-queue-ai-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#print-queue-ai-button:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+/* Tempo de impressão no cadastro do produto */
+.print-time-field {
+  display: flex;
+  gap: 12px;
+}
+
+.print-time-field label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.print-time-field input {
+  width: 90px;
+}

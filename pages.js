@@ -308,6 +308,15 @@ const productsTemplate = `
                     </div>
 
                     <div class="form-group">
+                        <span class="form-label" id="product-print-time-label">Tempo de impressão por unidade</span>
+                        <div class="print-time-field" role="group" aria-labelledby="product-print-time-label">
+                            <label><input type="number" id="product-print-hours" min="0" max="1666" step="1" inputmode="numeric" placeholder="0"> h</label>
+                            <label><input type="number" id="product-print-minutes" min="0" max="59" step="1" inputmode="numeric" placeholder="0"> min</label>
+                        </div>
+                        <small class="form-hint">Quanto tempo a impressora leva para uma unidade (veja no fatiador). A IA organizadora usa isso para montar a Ordem de impressão.</small>
+                    </div>
+
+                    <div class="form-group">
                         <label for="product-image">Imagem do produto</label>
                         <label class="upload-area" id="upload-area" for="product-image">
                             <i data-lucide="image-plus"></i>
@@ -412,6 +421,15 @@ const productsTemplate = `
                             <i data-lucide="plus"></i> Adicionar filamento
                         </button>
                         <small class="form-hint">Gramas que uma unidade gasta. Peça com mais de um filamento (ex: duas cores) tem uma linha para cada. Quando o pedido entra em Imprimindo, o painel pergunta de qual carretel sai cada um.</small>
+                    </div>
+
+                    <div class="form-group">
+                        <span class="form-label" id="edit-print-time-label">Tempo de impressão por unidade</span>
+                        <div class="print-time-field" role="group" aria-labelledby="edit-print-time-label">
+                            <label><input type="number" id="edit-print-hours" min="0" max="1666" step="1" inputmode="numeric" placeholder="0"> h</label>
+                            <label><input type="number" id="edit-print-minutes" min="0" max="59" step="1" inputmode="numeric" placeholder="0"> min</label>
+                        </div>
+                        <small class="form-hint">Quanto tempo a impressora leva para uma unidade (veja no fatiador). A IA organizadora usa isso para montar a Ordem de impressão.</small>
                     </div>
 
                     <div class="form-group">
@@ -527,6 +545,11 @@ const productsTemplate = `
                 <div class="order-detail-item">
                     <dt>Filamento por unidade</dt>
                     <dd id="product-detail-filaments"></dd>
+                </div>
+
+                <div class="order-detail-item">
+                    <dt>Tempo de impressão por unidade</dt>
+                    <dd id="product-detail-print-time"></dd>
                 </div>
 
                 <div class="order-detail-item">

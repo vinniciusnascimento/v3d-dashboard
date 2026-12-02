@@ -23,6 +23,7 @@ export function garantirColunaGramas() {
         columnsReady = Promise.all([
             addColumn('ALTER TABLE products ADD COLUMN filament_grams INT NULL'),
             addColumn('ALTER TABLE products ADD COLUMN filament_parts VARCHAR(255) NULL'),
+            addColumn('ALTER TABLE products ADD COLUMN print_minutes INT NULL'),
         ]).catch((err) => {
             columnsReady = null; // tenta de novo na próxima requisição
             throw err;
@@ -58,6 +59,16 @@ export function lerPartes(body) {
         return gramaValida(grams) ? { parts: [grams] } : { error: true };
     }
     return { parts: null };
+}
+
+// Tempo de impressão de uma unidade, em minutos (usado pela IA da Ordem de impressão).
+// Devolve { minutes } (null = apagar), { keep: true } sem o campo, ou { error }.
+export function lerTempo(body) {
+    if (body.print_minutes === undefined) return { keep: true };
+    const text = String(body.print_minutes ?? '').trim();
+    if (!text) return { minutes: null };
+    const minutes = Number(text);
+    return Number.isInteger(minutes) && minutes >= 1 && minutes <= 100000 ? { minutes } : { error: true };
 }
 
 // Valores das colunas para gravar: { json, total }.
