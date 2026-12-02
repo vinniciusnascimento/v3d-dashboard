@@ -17,6 +17,12 @@
         "monitor:demo"
       ],
       "port": 5050
+    },
+    {
+      "name": "site-natal",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--yes", "serve", "-l", "3010", "../v3d"],
+      "port": 3010
     }
   ]
 }

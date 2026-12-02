@@ -878,6 +878,11 @@ function ordersPage() {
                 <dd><ul class="makerworld-links" id="order-detail-makerworld"></ul></dd>
             </div>
 
+            <section class="order-detail-item order-stl" aria-labelledby="order-stl-title">
+                <h3 id="order-stl-title">Arquivos STL/3MF</h3>
+                <div id="order-stl-content"></div>
+            </section>
+
             <div class="order-detail-item">
                 <dt>Observações</dt>
                 <dd class="order-detail-notes" id="order-detail-notes"></dd>
@@ -894,11 +899,6 @@ function ordersPage() {
                             placeholder="Gramas" aria-label="Gramas usados" required>
                         <button type="submit" class="btn-primary" id="order-usage-submit">
                             <i data-lucide="minus-circle"></i> Descontar
-            <section class="order-detail-item order-stl" aria-labelledby="order-stl-title">
-                <h3 id="order-stl-title">Arquivos STL/3MF</h3>
-                <div id="order-stl-content"></div>
-            </section>
-
                         </button>
                     </form>
                     <p class="order-usage-error" id="order-usage-error" role="alert" hidden></p>

@@ -312,6 +312,19 @@ function productImageSrc(p) {
     return null;
 }
 
+function renderProductPickerCards(grid, catalog, search, emptyMessage) {
+    const term = search.toLowerCase().trim();
+    const products = catalog.filter(product => (product.name || "").toLowerCase().includes(term));
+    grid.innerHTML = products.length ? products.map(product => {
+        const src = productImageSrc(product);
+        return `<button type="button" class="picker-card" data-id="${escapeHtml(String(product.id)).replace(/"/g, "&quot;")}">
+            <span class="picker-card-image">${src ? `<img src="${escapeHtml(src).replace(/"/g, "&quot;")}" alt="" loading="lazy">` : '<i data-lucide="image"></i>'}</span>
+            <span class="picker-card-name">${escapeHtml(product.name)}</span>
+            <span class="picker-card-price">${formatPrice(product.on_sale ? product.sale_price : product.price)}</span></button>`;
+    }).join("") : `<p class="picker-empty">${escapeHtml(emptyMessage)}</p>`;
+    lucide.createIcons();
+}
+
 // Editor de múltiplos itens reutilizado nos modais de criação e edição.
 const itemEditors = {};
 function orderItemsOf(order) {
@@ -328,19 +341,6 @@ function initItemsEditor(prefix) {
     const unitPrice = document.getElementById(id('order-unit-price'));
     const addBtn = document.getElementById(id('order-add-product'));
     const list = document.getElementById(id('order-items'));
-function renderProductPickerCards(grid, catalog, search, emptyMessage) {
-    const term = search.toLowerCase().trim();
-    const products = catalog.filter(product => (product.name || "").toLowerCase().includes(term));
-    grid.innerHTML = products.length ? products.map(product => {
-        const src = productImageSrc(product);
-        return `<button type="button" class="picker-card" data-id="${escapeHtml(String(product.id)).replace(/"/g, "&quot;")}">
-            <span class="picker-card-image">${src ? `<img src="${escapeHtml(src).replace(/"/g, "&quot;")}" alt="" loading="lazy">` : '<i data-lucide="image"></i>'}</span>
-            <span class="picker-card-name">${escapeHtml(product.name)}</span>
-            <span class="picker-card-price">${formatPrice(product.on_sale ? product.sale_price : product.price)}</span></button>`;
-    }).join("") : `<p class="picker-empty">${escapeHtml(emptyMessage)}</p>`;
-    lucide.createIcons();
-}
-
     const total = document.getElementById(id('order-price'));
     // prefixo "" = novo pedido, "edit-" = edição, "budget-" = orçamentos
     const panel = document.getElementById(`${prefix}picker-panel`);
@@ -1482,7 +1482,6 @@ function openOrderDetail(id) {
         const produto = catalogo.find((p) => item.product_id != null
             ? String(p.id) === String(item.product_id)
             : (p.name || "").trim().toLowerCase() === (item.name || "").trim().toLowerCase());
-    setText("order-detail-phone", formatPhone(order.phone) || "Não informado");
         const link = makerworldLinkHtml(produto?.makerworld_url, item.name);
         return link ? `<li>${link}</li>` : "";
     }).filter(Boolean);
@@ -1506,6 +1505,7 @@ function openOrderDetail(id) {
 
     modal.hidden = false;
     lucide.createIcons();
+    loadOrderStl(order.id, modal);
     loadOrderUsage(order.id);
 }
 
