@@ -32,6 +32,7 @@ function removeClasses() {
 const PAGE_ROUTES = {
     "visao-geral": () => overviewPage(),
     produtos: () => productsPage(),
+    "arquivos-stl-3mf": () => modelFilesPage(),
     filamentos: () => filamentsPage(),
     pedidos: () => ordersPage(),
     financeiro: () => financePage(),
@@ -444,7 +445,7 @@ const productsTemplate = `
                     <i data-lucide="trash-2"></i>
                 </div>
                 <h2 id="delete-modal-title">Excluir produto?</h2>
-                <p id="delete-modal-text">Essa ação não pode ser desfeita. O produto será removido do catálogo.</p>
+                <p id="delete-modal-text">O produto será removido do catálogo. Os arquivos STL/3MF vinculados a ele também serão excluídos.</p>
             </div>
 
             <div class="modal-footer">
@@ -893,6 +894,11 @@ function ordersPage() {
                             placeholder="Gramas" aria-label="Gramas usados" required>
                         <button type="submit" class="btn-primary" id="order-usage-submit">
                             <i data-lucide="minus-circle"></i> Descontar
+            <section class="order-detail-item order-stl" aria-labelledby="order-stl-title">
+                <h3 id="order-stl-title">Arquivos STL/3MF</h3>
+                <div id="order-stl-content"></div>
+            </section>
+
                         </button>
                     </form>
                     <p class="order-usage-error" id="order-usage-error" role="alert" hidden></p>

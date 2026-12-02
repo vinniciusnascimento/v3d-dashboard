@@ -328,6 +328,19 @@ function initItemsEditor(prefix) {
     const unitPrice = document.getElementById(id('order-unit-price'));
     const addBtn = document.getElementById(id('order-add-product'));
     const list = document.getElementById(id('order-items'));
+function renderProductPickerCards(grid, catalog, search, emptyMessage) {
+    const term = search.toLowerCase().trim();
+    const products = catalog.filter(product => (product.name || "").toLowerCase().includes(term));
+    grid.innerHTML = products.length ? products.map(product => {
+        const src = productImageSrc(product);
+        return `<button type="button" class="picker-card" data-id="${escapeHtml(String(product.id)).replace(/"/g, "&quot;")}">
+            <span class="picker-card-image">${src ? `<img src="${escapeHtml(src).replace(/"/g, "&quot;")}" alt="" loading="lazy">` : '<i data-lucide="image"></i>'}</span>
+            <span class="picker-card-name">${escapeHtml(product.name)}</span>
+            <span class="picker-card-price">${formatPrice(product.on_sale ? product.sale_price : product.price)}</span></button>`;
+    }).join("") : `<p class="picker-empty">${escapeHtml(emptyMessage)}</p>`;
+    lucide.createIcons();
+}
+
     const total = document.getElementById(id('order-price'));
     // prefixo "" = novo pedido, "edit-" = edição, "budget-" = orçamentos
     const panel = document.getElementById(`${prefix}picker-panel`);
@@ -363,16 +376,9 @@ function initItemsEditor(prefix) {
     input.addEventListener('focus', showPicker);
     input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); add(); } });
     function showPicker() {
-        const term = input.value.toLowerCase().trim();
-        const products = pickerProducts.filter(p => (p.name || '').toLowerCase().includes(term));
-        grid.innerHTML = products.length ? products.map(p => {
-            const src = productImageSrc(p);
-            return `<button type="button" class="picker-card" data-id="${p.id}">
-                <span class="picker-card-image">${src ? `<img src="${escapeHtml(src)}" alt="" loading="lazy">` : '<i data-lucide="image"></i>'}</span>
-                <span class="picker-card-name">${escapeHtml(p.name)}</span>
-                <span class="picker-card-price">${formatPrice(p.on_sale ? p.sale_price : p.price)}</span></button>`;
-        }).join('') : '<p class="picker-empty">Nenhum produto encontrado. Você pode digitar um nome e adicionar.</p>';
-        panel.hidden = false; lucide.createIcons();
+        panel.hidden = false;
+        renderProductPickerCards(grid, pickerProducts, input.value,
+            "Nenhum produto encontrado. Você pode digitar um nome e adicionar.");
     }
     grid.addEventListener('click', event => {
         const card = event.target.closest('.picker-card'); if (!card) return;
@@ -1476,6 +1482,7 @@ function openOrderDetail(id) {
         const produto = catalogo.find((p) => item.product_id != null
             ? String(p.id) === String(item.product_id)
             : (p.name || "").trim().toLowerCase() === (item.name || "").trim().toLowerCase());
+    setText("order-detail-phone", formatPhone(order.phone) || "Não informado");
         const link = makerworldLinkHtml(produto?.makerworld_url, item.name);
         return link ? `<li>${link}</li>` : "";
     }).filter(Boolean);
