@@ -21,7 +21,7 @@ function ensureSchema() {
 
             await db.query(`CREATE TABLE IF NOT EXISTS product_model_files (
                 id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
-                product_id ${productIdType} NOT NULL,
+                product_id ${productIdType} NULL,
                 name VARCHAR(255) NOT NULL,
                 size_bytes INT UNSIGNED NOT NULL,
                 next_part SMALLINT UNSIGNED NOT NULL DEFAULT 0,
@@ -31,6 +31,12 @@ function ensureSchema() {
                 INDEX (complete, updated_at),
                 FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+
+            // Arquivos avulsos ficam sem produto: tabelas antigas exigiam o vínculo.
+            const [[fileProduct]] = await db.query("SHOW COLUMNS FROM product_model_files LIKE 'product_id'");
+            if (fileProduct?.Null === 'NO') {
+                await db.query(`ALTER TABLE product_model_files MODIFY product_id ${productIdType} NULL`);
+            }
 
             await db.query(`CREATE TABLE IF NOT EXISTS product_model_file_parts (
                 file_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -67,7 +73,7 @@ router.get('/arquivos', async (req, res) => {
     await ensureSchema();
     const [files] = await db.query(
         `SELECT f.id, f.name, f.size_bytes, f.product_id, p.name AS product_name
-         FROM product_model_files f JOIN products p ON p.id = f.product_id
+         FROM product_model_files f LEFT JOIN products p ON p.id = f.product_id
          WHERE f.complete = TRUE ORDER BY f.updated_at DESC, f.id`,
     );
     res.json({ files, partSize: PART_SIZE, maxSize: MAX_SIZE });
@@ -106,8 +112,11 @@ router.get('/pedidos/:orderId', async (req, res) => {
     res.json({ files, partSize: PART_SIZE });
 });
 
+// "avulsos" guarda arquivos que não pertencem a nenhum produto.
 router.param('productId', (req, res, next, value) => {
-    if (!/^[1-9]\d{0,19}$/.test(value)) return productNotFound(res);
+    if (value === 'avulsos') req.productId = null;
+    else if (/^[1-9]\d{0,19}$/.test(value)) req.productId = value;
+    else return productNotFound(res);
     next();
 });
 
@@ -119,8 +128,8 @@ router.param('fileId', (req, res, next, value) => {
 router.get('/produtos/:productId', async (req, res) => {
     await ensureSchema();
     const [files] = await db.execute(
-        'SELECT id, name, size_bytes FROM product_model_files WHERE product_id = ? AND complete = TRUE ORDER BY updated_at DESC, id',
-        [req.params.productId],
+        'SELECT id, name, size_bytes FROM product_model_files WHERE product_id <=> ? AND complete = TRUE ORDER BY updated_at DESC, id',
+        [req.productId],
     );
     res.json(files);
 });
@@ -142,7 +151,7 @@ router.post('/produtos/:productId', express.json({ limit: '4kb' }), async (req, 
     try {
         await db.execute(
             'INSERT INTO product_model_files (id, product_id, name, size_bytes) VALUES (?, ?, ?, ?)',
-            [id, req.params.productId, name, size],
+            [id, req.productId, name, size],
         );
     } catch (error) {
         if (error.code === 'ER_NO_REFERENCED_ROW_2') return productNotFound(res);
@@ -152,7 +161,8 @@ router.post('/produtos/:productId', express.json({ limit: '4kb' }), async (req, 
 });
 
 router.put('/produtos/:productId/:fileId/partes/:part', express.raw({ limit: PART_SIZE }), async (req, res) => {
-    const { productId, fileId, part } = req.params;
+    const { fileId, part } = req.params;
+    const { productId } = req;
     if (!/^\d{1,3}$/.test(part) || !Buffer.isBuffer(req.body)) {
         return res.status(400).json({ erro: 'Parte de arquivo inválida.' });
     }
@@ -164,7 +174,7 @@ router.put('/produtos/:productId/:fileId/partes/:part', express.raw({ limit: PAR
         await conn.beginTransaction();
         inTransaction = true;
         const [[file]] = await conn.execute(
-            'SELECT name, size_bytes, next_part FROM product_model_files WHERE id = ? AND product_id = ? FOR UPDATE',
+            'SELECT name, size_bytes, next_part FROM product_model_files WHERE id = ? AND product_id <=> ? FOR UPDATE',
             [fileId, productId],
         );
         if (!file) return notFound(res);
@@ -200,13 +210,14 @@ router.put('/produtos/:productId/:fileId/partes/:part', express.raw({ limit: PAR
 });
 
 router.get('/produtos/:productId/:fileId/partes/:part', async (req, res) => {
-    const { productId, fileId, part } = req.params;
+    const { fileId, part } = req.params;
+    const { productId } = req;
     if (!/^\d{1,3}$/.test(part)) return notFound(res);
     await ensureSchema();
     const [[filePart]] = await db.execute(
         `SELECT p.data FROM product_model_file_parts p
          JOIN product_model_files f ON f.id = p.file_id
-         WHERE f.id = ? AND f.product_id = ? AND f.complete = TRUE AND p.part_number = ?`,
+         WHERE f.id = ? AND f.product_id <=> ? AND f.complete = TRUE AND p.part_number = ?`,
         [fileId, productId, Number(part)],
     );
     if (!filePart) return notFound(res);
@@ -216,8 +227,8 @@ router.get('/produtos/:productId/:fileId/partes/:part', async (req, res) => {
 router.delete('/produtos/:productId/:fileId', async (req, res) => {
     await ensureSchema();
     const [result] = await db.execute(
-        'DELETE FROM product_model_files WHERE id = ? AND product_id = ? AND complete = TRUE',
-        [req.params.fileId, req.params.productId],
+        'DELETE FROM product_model_files WHERE id = ? AND product_id <=> ? AND complete = TRUE',
+        [req.params.fileId, req.productId],
     );
     if (!result.affectedRows) return notFound(res);
     res.sendStatus(204);

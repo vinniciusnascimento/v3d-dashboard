@@ -10,7 +10,7 @@ async function modelFileRequest(url, options, fallback) {
 }
 
 function modelFileUrl(file) {
-    return `${MODEL_FILES_API}/produtos/${file.product_id}/${file.id}`;
+    return `${MODEL_FILES_API}/produtos/${file.product_id ?? "avulsos"}/${file.id}`;
 }
 
 async function downloadModelFile(file, partSize, status) {
@@ -99,11 +99,16 @@ async function modelFilesPage() {
         <header class="page-header">
             <div>
                 <h1>Arquivos STL/3MF</h1>
-                <p>Guarde e baixe os arquivos de impressão de cada produto.</p>
+                <p>Guarde e baixe os arquivos de impressão de cada produto ou arquivos avulsos.</p>
             </div>
         </header>
         <section class="model-files-panel" aria-label="Biblioteca de arquivos de impressão">
-            <div class="form-group">
+            <fieldset class="model-files-target">
+                <legend>Onde guardar</legend>
+                <label><input type="radio" name="model-files-target" value="produto" checked><i data-lucide="package" aria-hidden="true"></i>Em um produto</label>
+                <label><input type="radio" name="model-files-target" value="avulsos"><i data-lucide="file-plus" aria-hidden="true"></i>Avulso, sem produto</label>
+            </fieldset>
+            <div class="form-group" id="model-files-product-group">
                 <label for="model-files-product">Produto para envio</label>
                 <button type="button" class="btn-cancel model-files-picker-trigger" id="model-files-product"
                     aria-haspopup="dialog" aria-controls="model-files-picker" disabled>
@@ -132,7 +137,16 @@ async function modelFilesPage() {
                 </div>
             </div>
             <p id="model-files-list-status" class="model-files-note" role="status"></p>
-            <ul id="model-files-list" class="model-files-list"></ul>
+            <section class="model-files-group" aria-labelledby="model-files-products-title">
+                <h3 id="model-files-products-title"><i data-lucide="package" aria-hidden="true"></i>Arquivos de produtos <span class="model-files-count" data-count="produtos"></span></h3>
+                <p class="model-files-note" data-empty="produtos"></p>
+                <ul id="model-files-list" class="model-files-list"></ul>
+            </section>
+            <section class="model-files-group" aria-labelledby="model-files-loose-title">
+                <h3 id="model-files-loose-title"><i data-lucide="file-plus" aria-hidden="true"></i>Arquivos avulsos <span class="model-files-count" data-count="avulsos"></span></h3>
+                <p class="model-files-note" data-empty="avulsos"></p>
+                <ul id="model-files-loose-list" class="model-files-list"></ul>
+            </section>
         </section>
         <div class="modal-overlay" id="model-files-picker" hidden>
             <div class="product-modal" role="dialog" aria-modal="true" aria-labelledby="model-files-picker-title">
@@ -165,11 +179,15 @@ async function modelFilesPage() {
     const count = results.querySelector("#model-files-count");
     const listStatus = results.querySelector("#model-files-list-status");
     const list = results.querySelector("#model-files-list");
+    const looseList = results.querySelector("#model-files-loose-list");
+    const productGroup = root.querySelector("#model-files-product-group");
+    const targets = root.querySelectorAll('input[name="model-files-target"]');
     const picker = content.querySelector("#model-files-picker");
     const search = picker.querySelector("input");
     const grid = picker.querySelector(".picker-grid");
     let catalog = [];
     let selectedProduct = null;
+    let looseTarget = false;
     let partSize;
     let maxSize;
     let busy = false;
@@ -178,7 +196,8 @@ async function modelFilesPage() {
     function setBusy(value) {
         busy = value;
         for (const control of uploadForm.querySelectorAll("input, button")) control.disabled = value;
-        for (const control of list.querySelectorAll("button")) control.disabled = value;
+        for (const control of results.querySelectorAll(".model-files-list button")) control.disabled = value;
+        for (const control of targets) control.disabled = value;
         product.disabled = value || !catalog.length || !partSize;
     }
 
@@ -200,47 +219,57 @@ async function modelFilesPage() {
         }
     }
 
+    function fileCard(file) {
+        const row = document.createElement("li");
+        row.className = "model-file-card";
+        row.innerHTML = `
+            <div class="model-files-info">
+                <span class="model-file-icon"><i data-lucide="file-box" aria-hidden="true"></i></span>
+                <span class="model-file-format"></span>
+            </div>
+            <div><strong></strong><small class="model-file-product"></small><small class="model-file-size"></small></div>
+            <div class="model-files-actions">
+                <button type="button" class="btn-cancel"><i data-lucide="download"></i>Baixar</button>
+                <button type="button" class="btn-cancel model-file-delete"><i data-lucide="trash-2"></i>Excluir</button>
+            </div>
+        `;
+        row.querySelector("strong").textContent = file.name;
+        const format = file.name.split(".").pop().toUpperCase();
+        row.querySelector(".model-file-format").textContent = format;
+        row.querySelector(".model-file-format").dataset.format = format;
+        row.querySelector(".model-file-product").textContent = file.product_name ?? "Sem produto";
+        row.querySelector(".model-file-size").textContent = formatModelFileSize(file.size_bytes);
+        const [download, remove] = row.querySelectorAll("button");
+        download.setAttribute("aria-label", `Baixar ${file.name}`);
+        remove.setAttribute("aria-label", `Excluir ${file.name}`);
+        download.disabled = remove.disabled = busy;
+        download.addEventListener("click", () => downloadFile(file));
+        remove.addEventListener("click", () => deleteFile(file));
+        return row;
+    }
+
     function renderFiles() {
         listStatus.classList.remove("is-error");
+        listStatus.textContent = "";
         const term = filter.value.trim().toLowerCase();
-        const files = term
-            ? allFiles.filter(file => `${file.name} ${file.product_name}`.toLowerCase().includes(term))
+        const matches = term
+            ? allFiles.filter(file => `${file.name} ${file.product_name ?? "avulso sem produto"}`.toLowerCase().includes(term))
             : allFiles;
-        count.textContent = allFiles.length ? `(${files.length}${term ? ` de ${allFiles.length}` : ""})` : "";
-        list.replaceChildren();
-        {
-            for (const file of files) {
-                const row = document.createElement("li");
-                row.className = "model-file-card";
-                row.innerHTML = `
-                    <div class="model-files-info">
-                        <span class="model-file-icon"><i data-lucide="file-box" aria-hidden="true"></i></span>
-                        <span class="model-file-format"></span>
-                    </div>
-                    <div><strong></strong><small class="model-file-product"></small><small class="model-file-size"></small></div>
-                    <div class="model-files-actions">
-                        <button type="button" class="btn-cancel"><i data-lucide="download"></i>Baixar</button>
-                        <button type="button" class="btn-cancel model-file-delete"><i data-lucide="trash-2"></i>Excluir</button>
-                    </div>
-                `;
-                row.querySelector("strong").textContent = file.name;
-                const format = file.name.split(".").pop().toUpperCase();
-                row.querySelector(".model-file-format").textContent = format;
-                row.querySelector(".model-file-format").dataset.format = format;
-                row.querySelector(".model-file-product").textContent = file.product_name;
-                row.querySelector(".model-file-size").textContent = formatModelFileSize(file.size_bytes);
-                const [download, remove] = row.querySelectorAll("button");
-                download.setAttribute("aria-label", `Baixar ${file.name}`);
-                remove.setAttribute("aria-label", `Excluir ${file.name}`);
-                download.disabled = remove.disabled = busy;
-                download.addEventListener("click", () => downloadFile(file));
-                remove.addEventListener("click", () => deleteFile(file));
-                list.append(row);
-            }
-            listStatus.textContent = files.length ? ""
-                : allFiles.length ? "Nenhum arquivo encontrado para essa busca." : "Ainda não há arquivos na biblioteca.";
-            lucide.createIcons();
+        count.textContent = allFiles.length ? `(${matches.length}${term ? ` de ${allFiles.length}` : ""})` : "";
+        const groups = [
+            { key: "produtos", target: list, loose: false, empty: "Nenhum arquivo vinculado a produtos." },
+            { key: "avulsos", target: looseList, loose: true, empty: "Nenhum arquivo avulso. Escolha “Avulso, sem produto” acima para enviar." },
+        ];
+        for (const group of groups) {
+            const all = allFiles.filter(file => (file.product_id == null) === group.loose);
+            const files = matches.filter(file => (file.product_id == null) === group.loose);
+            results.querySelector(`[data-count="${group.key}"]`).textContent = all.length
+                ? `(${files.length}${term ? ` de ${all.length}` : ""})` : "";
+            results.querySelector(`[data-empty="${group.key}"]`).textContent = files.length ? ""
+                : all.length ? "Nenhum arquivo encontrado para essa busca." : group.empty;
+            group.target.replaceChildren(...files.map(fileCard));
         }
+        lucide.createIcons();
     }
     filter.addEventListener("input", renderFiles);
 
@@ -260,7 +289,9 @@ async function modelFilesPage() {
     async function deleteFile(file) {
         const confirmed = await v3dConfirm({
             title: "Excluir arquivo?",
-            message: `“${file.name}” será removido de ${file.product_name}. Essa ação não pode ser desfeita.`,
+            message: file.product_name
+                ? `“${file.name}” será removido de ${file.product_name}. Essa ação não pode ser desfeita.`
+                : `O arquivo avulso “${file.name}” será removido. Essa ação não pode ser desfeita.`,
             confirmText: "Excluir",
             tone: "danger",
         });
@@ -292,6 +323,16 @@ async function modelFilesPage() {
         if (event.target === picker || event.target.closest("[data-close-modal]")) picker.hidden = true;
     });
     search.addEventListener("input", renderPicker);
+    for (const target of targets) {
+        target.addEventListener("change", () => {
+            if (!target.checked) return;
+            looseTarget = target.value === "avulsos";
+            productGroup.hidden = looseTarget;
+            uploadForm.reset();
+            uploadForm.hidden = !looseTarget && !selectedProduct;
+            status.textContent = error.textContent = "";
+        });
+    }
     grid.addEventListener("click", event => {
         const card = event.target.closest(".picker-card");
         const item = catalog.find(candidate => String(candidate.id) === card?.dataset.id);
@@ -306,7 +347,7 @@ async function modelFilesPage() {
 
     uploadForm.addEventListener("submit", async (event) => {
         event.preventDefault();
-        if (busy || !selectedProduct || !fileInput.files.length) return;
+        if (busy || (!looseTarget && !selectedProduct) || !fileInput.files.length) return;
         const files = Array.from(fileInput.files);
         error.textContent = status.textContent = "";
         const invalid = files.find((file) => !/\.(stl|3mf)$/i.test(file.name) || !file.size || file.size > maxSize);
@@ -315,7 +356,7 @@ async function modelFilesPage() {
             return;
         }
 
-        const url = `${MODEL_FILES_API}/produtos/${selectedProduct.id}`;
+        const url = `${MODEL_FILES_API}/produtos/${looseTarget ? "avulsos" : selectedProduct.id}`;
         setBusy(true);
         let sent = 0;
         try {

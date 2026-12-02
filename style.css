@@ -293,6 +293,91 @@ main h1 {
   padding: clamp(16px, 3vw, 24px);
 }
 
+.model-files-target {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.model-files-target legend {
+  width: 100%;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.model-files-target label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.model-files-target label svg {
+  width: 16px;
+  height: 16px;
+}
+
+.model-files-target input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.model-files-target label:has(input:checked) {
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.model-files-target label:has(input:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.model-files-target label:has(input:disabled) {
+  opacity: .65;
+  cursor: default;
+}
+
+#model-files-product-group[hidden] {
+  display: none;
+}
+
+.model-files-group {
+  margin-top: 20px;
+}
+
+.model-files-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  margin-bottom: 12px;
+}
+
+.model-files-group h3 svg {
+  width: 18px;
+  height: 18px;
+  color: var(--text-muted);
+}
+
+.model-files-group .model-files-note:empty {
+  display: none;
+}
+
+.model-files-group .model-files-note {
+  margin-bottom: 12px;
+}
+
 .model-files-panel :is(input, button):focus-visible,
 .model-files-results button:focus-visible,
 .order-stl button:focus-visible {
