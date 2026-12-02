@@ -310,7 +310,6 @@ async function loadOrders(newId = null, showLoading = false) {
 /* ---------- Seletor de produtos (Product Picker) ---------- */
 
 let pickerProducts = [];
-let pickerOutsideHandler = null;
 
 function productImageSrc(p) {
     if (p.has_image) return `${API_URL}/${p.id}/imagem`;
@@ -673,16 +672,6 @@ async function exportOrderQuotePDF(order, opts = {}) {
                     style: "currency",
                     currency: "BRL"
                 });
-
-        const dateOnly = (value) => {
-            if (!value) return "Não informada";
-
-            const parts = String(value).slice(0, 10).split("-");
-
-            return parts.length === 3
-                ? `${parts[2]}/${parts[1]}/${parts[0]}`
-                : clean(value);
-        };
 
         const dateCreated = order.created_at || order.createdAt;
 

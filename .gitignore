@@ -41,6 +41,3 @@ build/
 *.bak
 *.sqlite
 *.sqlite3
-# Monitor das impressoras (códigos de acesso e histórico local)
-monitor/impressoras.json
-monitor/dados/

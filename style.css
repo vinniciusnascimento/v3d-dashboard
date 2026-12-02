@@ -838,16 +838,6 @@ main h1 {
   align-items: center;
 }
 
-.stat-info span {
-  color: var(--text-muted);
-  font-size: 13px;
-}
-
-.stat-info h2 {
-  font-size: 28px;
-  margin-top: 10px;
-}
-
 .stat-icon {
   display: grid;
   place-items: center;
@@ -1201,31 +1191,6 @@ main h1 {
   stroke-width: 1.4;
 }
 
-.status-badge {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.status-badge.active {
-  background: var(--primary-light);
-  color: var(--primary);
-}
-
-.status-badge.inactive {
-  background: #FEE2E2;
-  color: #B91C1C;
-}
-
-[data-theme="dark"] .status-badge.inactive {
-  background: #450A0A;
-  color: #FCA5A5;
-}
-
 .product-body {
   display: flex;
   flex-direction: column;
@@ -1286,16 +1251,6 @@ main h1 {
   font-size: 20px;
   font-weight: 700;
   color: var(--primary);
-}
-
-.product-stock {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.product-stock.low {
-  color: #D97706;
-  font-weight: 600;
 }
 
 .product-actions {
@@ -2185,14 +2140,6 @@ a.spec-chip:hover {
 }
 
 /* A receber (laranja = pendente, mesmo tom do selo de parcela pendente) */
-.receivables-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-}
-
 .receivables-total {
   display: flex;
   flex-direction: column;
@@ -2239,12 +2186,6 @@ a.spec-chip:hover {
 
 [data-theme="dark"] .finance-projected strong { color: #FBBF24; }
 [data-theme="dark"] .finance-projected strong.is-negative { color: #FCA5A5; }
-
-.receivables-count {
-  margin-top: 14px;
-  color: var(--text-muted);
-  font-size: 13px;
-}
 
 @media (max-width: 600px) {
   .receivables-total { align-items: flex-start; }
@@ -2356,12 +2297,6 @@ a.spec-chip:hover {
 .picker-panel:not([hidden]) {
   transform-origin: top center;
   animation: pickerIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* Os cards entram em sequência (só quando o painel acabou de abrir) */
-.picker-grid.animate-cards .picker-card {
-  animation: cardIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) backwards;
-  animation-delay: calc(var(--i, 0) * 30ms);
 }
 
 /* Modais: o fundo aparece e a caixa sobe suavemente.
@@ -2557,10 +2492,6 @@ a.spec-chip:hover {
     padding: 18px;
   }
 
-  .stat-info h2 {
-    font-size: 24px;
-  }
-
   .products-grid {
     grid-template-columns: 1fr;
   }
@@ -2738,9 +2669,7 @@ a.spec-chip:hover {
    Financeiro: responsividade
    ============================================================ */
 
-/* Valores grandes não estouram o card (3 colunas em telas médias) */
-.stat-info { min-width: 0; }
-.stat-info h2 { overflow-wrap: anywhere; }
+/* O ícone do card não encolhe quando o valor é grande */
 .stat-icon { flex-shrink: 0; }
 
 /* Títulos longos do modal quebram em vez de empurrar o botão de fechar */
@@ -3318,8 +3247,7 @@ a.spec-chip:hover {
 .overview-section .filters { margin-bottom: 16px; }
 .overview-section .search-box input,
 .overview-section .filters select { font-size: 15px; }
-.overview-section .table-footer,
-.overview-section .receivables-count { font-size: 14px; }
+.overview-section .table-footer { font-size: 14px; }
 
 .overview-section .receivables-total span { font-size: 14px; }
 .overview-section .receivables-total strong { font-size: 24px; }

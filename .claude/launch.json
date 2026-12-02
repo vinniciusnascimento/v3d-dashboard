@@ -10,15 +10,6 @@
       "port": 5000
     },
     {
-      "name": "monitor-demo",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": [
-        "run",
-        "monitor:demo"
-      ],
-      "port": 5050
-    },
-    {
       "name": "site-natal",
       "runtimeExecutable": "npx",
       "runtimeArgs": ["--yes", "serve", "-l", "3010", "../v3d"],

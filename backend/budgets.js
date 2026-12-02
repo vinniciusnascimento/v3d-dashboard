@@ -21,7 +21,6 @@ import {
 
 const router = express.Router();
 
-export const STATUS_ORCAMENTO = ['pendente', 'enviado', 'aprovado', 'recusado'];
 // "aprovado" só é alcançado pela conversão em pedido (POST /:id/convert).
 const STATUS_MANUAIS = ['pendente', 'enviado', 'recusado'];
 
