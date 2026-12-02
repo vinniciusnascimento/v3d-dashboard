@@ -140,28 +140,34 @@ const PAYMENT_METHODS = [
     { value: "credito", label: "Cartão de crédito" },
     { value: "debito", label: "Cartão de débito" },
     { value: "dinheiro", label: "Dinheiro" },
+    { value: "parcelado", label: "Parcelado" },
 ];
+
+// Formas quitadas por parcelas (Financeiro > Parcelas dos pedidos)
+function usesInstallments(method) {
+    return method === "credito" || method === "parcelado";
+}
 
 function paymentLabel(value) {
     const method = PAYMENT_METHODS.find((m) => m.value === value);
     return method ? method.label : "";
 }
 
-// "Cartão de crédito em 3x" (parcelas só contam no crédito)
+// "Cartão de crédito em 3x" / "Parcelado em 3x" (parcelas só contam nessas formas)
 function paymentDescription(method, installments) {
     const label = paymentLabel(method);
     const count = Number(installments);
 
-    return label && method === "credito" && count > 1 ? `${label} em ${count}x` : label;
+    return label && usesInstallments(method) && count > 1 ? `${label} em ${count}x` : label;
 }
 
-// Mostra o campo "Parcelas" só quando a forma de pagamento é cartão de crédito.
+// Mostra o campo "Parcelas" só no cartão de crédito e no parcelado.
 // Devolve a função de sincronização (chame depois de preencher o formulário por código).
 function bindInstallments(paymentSelect, installmentsSelect) {
     const group = installmentsSelect.closest(".form-group");
 
     const sync = () => {
-        const show = paymentSelect.value === "credito";
+        const show = usesInstallments(paymentSelect.value);
         group.hidden = !show;
         if (!show) installmentsSelect.value = "1";
     };
@@ -806,7 +812,7 @@ async function exportOrderQuotePDF(order, opts = {}) {
                     : "-";
 
         const installments =
-            order.payment_method === "credito"
+            usesInstallments(order.payment_method)
                 ? `${Math.max(1, Number(order.installments) || 1)}x`
                 : "À vista";
 
@@ -1269,7 +1275,7 @@ function initOrderModals() {
             deadline: deadline || null,
             notes: document.getElementById("order-notes").value.trim(),
             payment_method: document.getElementById("order-payment").value || null,
-            installments: document.getElementById("order-payment").value === "credito"
+            installments: usesInstallments(document.getElementById("order-payment").value)
                 ? Number(document.getElementById("order-installments").value) || null
                 : null,
         };
@@ -1414,7 +1420,7 @@ function initOrderEditModal() {
             deadline: deadline.value || null,
             notes: notes.value.trim(),
             payment_method: payment.value || null,
-            installments: payment.value === "credito" ? Number(installments.value) || null : null,
+            installments: usesInstallments(payment.value) ? Number(installments.value) || null : null,
         };
 
         if (!body.items.length) { alert("Adicione pelo menos um produto ao pedido."); return; }
@@ -1469,7 +1475,7 @@ function openOrderDetail(id) {
         ? deadline.toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" })
         : "Sem prazo");
     setText("order-detail-stage", statusLabel);
-    const paidText = order.payment_method === "credito"
+    const paidText = usesInstallments(order.payment_method)
         ? (order.is_paid ? "pago" : `recebido ${formatPrice(order.received || 0)}`)
         : (order.paid_at ? `pago em ${formatFinanceDate(order.paid_at)}` : "a receber");
     setText("order-detail-payment", `${paymentDescription(order.payment_method, order.installments) || "Forma não informada"} · ${paidText}`);

@@ -19,17 +19,22 @@ const TIPOS = ['receita', 'despesa'];
 const DATA_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 // Forma de pagamento é opcional: vazio = null, valor fora da lista = undefined (inválido)
-export const PAGAMENTOS = ['pix', 'credito', 'debito', 'dinheiro'];
+export const PAGAMENTOS = ['pix', 'credito', 'debito', 'dinheiro', 'parcelado'];
+
+// Formas pagas em parcelas: o pedido é quitado pelas parcelas registradas
+// em Financeiro > Parcelas dos pedidos (não por "Marcar como pago").
+export const PAGAMENTOS_PARCELADOS = ['credito', 'parcelado'];
+export const pagaEmParcelas = (metodo) => PAGAMENTOS_PARCELADOS.includes(metodo);
 
 export function normalizarPagamento(valor) {
     if (valor === undefined || valor === null || valor === '') return null;
     return PAGAMENTOS.includes(valor) ? valor : undefined;
 }
 
-// Parcelamento só existe no cartão de crédito (2 a 12x). À vista / vazio = null,
+// Parcelamento só existe no crédito e no parcelado (2 a 12x). À vista / vazio = null,
 // fora do intervalo = undefined (inválido).
 export function normalizarParcelas(pagamento, valor) {
-    if (pagamento !== 'credito') return null;
+    if (!pagaEmParcelas(pagamento)) return null;
     if (valor === undefined || valor === null || valor === '') return null;
 
     const parcelas = Number(valor);
@@ -168,11 +173,11 @@ async function garantirEntregaPagamento() {
                  LEFT JOIN finance_entries f ON f.order_id = o.id
                        SET o.paid_at = COALESCE(f.entry_date, DATE(o.updated_at))
                      WHERE o.status = 'concluido' AND o.paid_at IS NULL
-                       AND (o.payment_method IS NULL OR o.payment_method <> 'credito')`);
+                       AND (o.payment_method IS NULL OR o.payment_method NOT IN (?))`, [PAGAMENTOS_PARCELADOS]);
 
     // Parcelas pagas de pedidos ainda em produção passam a contar como receita
     await garantirTabelaItens();
-    const [pedidos] = await db.query("SELECT id FROM orders WHERE payment_method = 'credito'");
+    const [pedidos] = await db.query('SELECT id FROM orders WHERE payment_method IN (?)', [PAGAMENTOS_PARCELADOS]);
     await sincronizarReceitas(db, pedidos.map((p) => p.id));
 }
 
@@ -230,7 +235,7 @@ export async function limparPedidosFinalizados() {
 // Quanto já entrou de cada pedido e se ele está pago / entregue.
 // Acrescenta received, is_paid e is_delivered em cada pedido da lista.
 export async function anexarSituacao(conn, pedidos) {
-    const credito = pedidos.filter((p) => p.payment_method === 'credito');
+    const credito = pedidos.filter((p) => pagaEmParcelas(p.payment_method));
     const pagamentos = new Map();
     if (credito.length) {
         const [linhas] = await conn.query(
@@ -247,7 +252,7 @@ export async function anexarSituacao(conn, pedidos) {
     for (const pedido of pedidos) {
         const total = centavos(pedido.price || 0);
         let recebido;
-        if (pedido.payment_method === 'credito') {
+        if (pagaEmParcelas(pedido.payment_method)) {
             recebido = (pagamentos.get(pedido.id) || []).reduce((soma, linha) => soma + (linha.amount === null
                 ? Math.round(valorParcelaPrevista(pedido, linha.installment_number) * 100)
                 : centavos(linha.amount)), 0);
@@ -361,7 +366,7 @@ export async function sincronizarReceitas(conn, ids, { atualizar = false } = {})
 
     for (const pedido of pedidos) {
         const valor = Number(pedido.price);
-        const parcelado = pedido.payment_method === 'credito';
+        const parcelado = pagaEmParcelas(pedido.payment_method);
         let valorRecebido = pedido.paid_at ? valor : 0;
         let dataRecebimento = pedido.paid_at || hoje;
         if (parcelado) {

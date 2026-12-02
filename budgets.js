@@ -598,7 +598,7 @@ function initBudgetModals() {
             due_date: field("budget-due").value || null,
             notes: field("budget-notes").value.trim(),
             payment_method: payment.value || null,
-            installments: payment.value === "credito" ? Number(installments.value) || null : null,
+            installments: usesInstallments(payment.value) ? Number(installments.value) || null : null,
         };
 
         if (!body.request) {

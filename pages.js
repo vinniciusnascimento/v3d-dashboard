@@ -6,7 +6,7 @@ const ordersLink = document.querySelector(".linkOrders")
 const financeLink = document.querySelector(".linkFinance")
 const budgetsLink = document.querySelector(".linkBudgets")
 
-// Parcelas do cartão de crédito (1x = à vista)
+// Parcelas do cartão de crédito e do parcelado (1x = à vista)
 const installmentsOptionsHtml = Array.from({ length: 12 }, (_, i) =>
     `<option value="${i + 1}">${i === 0 ? "À vista (1x)" : `${i + 1}x`}</option>`
 ).join("");
@@ -17,6 +17,7 @@ const paymentOptionsHtml = `<option value="">Não informada</option>` + [
     ["credito", "Cartão de crédito"],
     ["debito", "Cartão de débito"],
     ["dinheiro", "Dinheiro"],
+    ["parcelado", "Parcelado"],
 ].map(([value, label]) => `<option value="${value}">${label}</option>`).join("");
 
 function removeClasses() {
@@ -991,7 +992,7 @@ function financePage() {
     <div class="overview-section-header">
         <div>
             <h2>Falta receber</h2>
-            <p>Pedidos que ainda não foram pagos por completo.</p>
+            <p>Pedidos que ainda não foram pagos. Crédito e parcelado ficam em Parcelas dos pedidos.</p>
         </div>
         <div class="receivables-total">
             <span>Total</span>
@@ -1040,7 +1041,7 @@ function financePage() {
     <div class="overview-section-header">
         <div>
             <h2>Parcelas dos pedidos</h2>
-            <p>Pedidos pagos no crédito. Cada parcela paga já entra como receita.</p>
+            <p>Pedidos pagos no crédito ou parcelados. Cada parcela paga já entra como receita.</p>
         </div>
     </div>
     <div id="finance-order-installments" aria-live="polite"></div>

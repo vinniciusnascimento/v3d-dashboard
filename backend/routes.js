@@ -16,7 +16,8 @@ import financeRouter, {
     excluirSeFinalizado,
     limparPedidosFinalizados,
     hojeBrasil,
-    ETAPAS_PEDIDO
+    ETAPAS_PEDIDO,
+    pagaEmParcelas
 } from './finance.js';
 import budgetsRouter from './budgets.js';
 import productCategoriesRouter from './product-categories.js';
@@ -357,7 +358,7 @@ router.get('/orders/:id/installments', async (req, res) => {
         await garantirTabelaFinanceiro();
         const [[order]] = await db.query('SELECT * FROM orders WHERE id = ?', [req.params.id]);
         if (!order) return res.status(404).json({ erro: 'Pedido não encontrado' });
-        if (order.payment_method !== 'credito') return res.status(400).json({ erro: 'Pedido sem pagamento no crédito' });
+        if (!pagaEmParcelas(order.payment_method)) return res.status(400).json({ erro: 'Pedido sem pagamento parcelado' });
 
         const installments = await listarParcelasPagas(db, order);
         const total = centavos(order.price);
@@ -403,9 +404,9 @@ async function gravarParcela(req, res, criar) {
         conn = await db.getConnection();
         await conn.beginTransaction();
         const [[order]] = await conn.query('SELECT * FROM orders WHERE id = ? FOR UPDATE', [req.params.id]);
-        if (!order || order.payment_method !== 'credito') {
+        if (!order || !pagaEmParcelas(order.payment_method)) {
             await conn.rollback();
-            return res.status(order ? 400 : 404).json({ erro: 'Pedido no crédito não encontrado' });
+            return res.status(order ? 400 : 404).json({ erro: 'Pedido parcelado não encontrado' });
         }
 
         const parcelas = await listarParcelasPagas(conn, order);
@@ -559,9 +560,9 @@ router.put('/orders/:id/situacao', async (req, res) => {
             await conn.rollback();
             return res.status(404).json({ erro: 'Pedido não encontrado' });
         }
-        if (paid !== undefined && pedido.payment_method === 'credito') {
+        if (paid !== undefined && pagaEmParcelas(pedido.payment_method)) {
             await conn.rollback();
-            return res.status(400).json({ erro: 'No crédito, o pagamento é registrado pelas parcelas (Financeiro > Parcelas dos pedidos).' });
+            return res.status(400).json({ erro: 'No crédito e no parcelado, o pagamento é registrado pelas parcelas (Financeiro > Parcelas dos pedidos).' });
         }
 
         const hoje = hojeBrasil();

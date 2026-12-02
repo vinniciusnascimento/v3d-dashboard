@@ -5787,4 +5787,3 @@ button.order-flag:disabled { opacity: 0.6; cursor: wait; }
 .receivable-pay { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; font-size: 13px; white-space: nowrap; }
 .receivable-pay svg { width: 16px; height: 16px; }
 .receivable-pay:disabled { opacity: 0.6; cursor: wait; }
-.receivable-hint { font-size: 13px; color: var(--text-muted); }

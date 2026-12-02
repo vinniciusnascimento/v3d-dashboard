@@ -641,7 +641,7 @@ function initFinanceModals() {
             entry_date: dateInput.value,
             category: categoryInput.value,
             payment_method: typeInput.value === "receita" ? (paymentInput.value || null) : null,
-            installments: typeInput.value === "receita" && paymentInput.value === "credito"
+            installments: typeInput.value === "receita" && usesInstallments(paymentInput.value)
                 ? Number(installmentsInput.value) || null
                 : null,
         };
@@ -752,13 +752,13 @@ function installmentBadge(summary) {
 /* ---------- A receber ---------- */
 
 // Quanto ainda falta receber de um pedido:
-//  - crédito: o saldo das parcelas (pagas a qualquer momento, mesmo antes de concluir)
+//  - crédito / parcelado: o saldo das parcelas (pagas a qualquer momento, mesmo antes de concluir)
 //  - demais formas: o valor inteiro, até o pagamento ser marcado em "Falta receber"
 function orderReceivable(order) {
     const total = Number(order.price) || 0;
     if (total <= 0) return { total: 0, received: 0, pending: 0 };
 
-    if (order.payment_method === 'credito') {
+    if (usesInstallments(order.payment_method)) {
         const summary = order.installmentSummary;
         const received = summary ? Number(summary.received) || 0 : 0;
         const pending = summary ? Number(summary.pending) || 0 : total;
@@ -773,14 +773,17 @@ function renderFinanceReceivables(orders) {
     const container = document.getElementById('finance-receivables');
     if (!container) return;
 
-    const rows = orders
+    const pendingRows = orders
         .map((order) => ({ order, ...orderReceivable(order) }))
         .filter(({ pending }) => pending > 0)
         .sort((a, b) => b.pending - a.pending);
+    // Crédito e parcelado ficam só em "Parcelas dos pedidos"
+    const rows = pendingRows.filter(({ order }) => !usesInstallments(order.payment_method));
 
-    const totalCents = rows.reduce((sum, { pending }) => sum + Math.round(pending * 100), 0);
-    animateFinanceMoney('finance-receivable-total', totalCents / 100);
-    financeReceivableTotal = totalCents / 100;
+    const sumCents = (list) => list.reduce((sum, { pending }) => sum + Math.round(pending * 100), 0);
+    animateFinanceMoney('finance-receivable-total', sumCents(rows) / 100);
+    // A projeção da receita continua contando as parcelas que faltam
+    financeReceivableTotal = sumCents(pendingRows) / 100;
     renderFinanceProjections();
 
     container.removeAttribute('aria-busy');
@@ -794,7 +797,7 @@ function renderFinanceReceivablesPage() {
 
     const rows = financeReceivableRows;
     if (!rows.length) {
-        container.innerHTML = '<p class="products-empty">Nenhum valor pendente: todos os pedidos estão pagos.</p>';
+        container.innerHTML = '<p class="products-empty">Nenhum valor pendente fora dos parcelados.</p>';
         return;
     }
 
@@ -829,11 +832,11 @@ function renderFinanceReceivablesPage() {
                             <td data-label="Total">${formatMoney(total)}</td>
                             <td data-label="Recebido">${formatMoney(received)}</td>
                             <td class="finance-amount cell-amount receivable" data-label="A receber">${formatMoney(pending)}</td>
-                            <td class="receivable-action">${order.payment_method === 'credito'
-                                ? '<span class="receivable-hint">Pelas parcelas</span>'
-                                : `<button type="button" class="btn-cancel receivable-pay" data-pay-order="${order.id}">
-                                       <i data-lucide="circle-check"></i>Marcar como pago
-                                   </button>`}</td>
+                            <td class="receivable-action">
+                                <button type="button" class="btn-cancel receivable-pay" data-pay-order="${order.id}">
+                                    <i data-lucide="circle-check"></i>Marcar como pago
+                                </button>
+                            </td>
                         </tr>`).join('')}
                 </tbody>
             </table>
@@ -899,7 +902,7 @@ async function loadFinanceInstallmentOrders(quiet = false) {
         if (!response.ok) throw new Error('Não foi possível carregar os pedidos parcelados.');
         const orders = await response.json();
         if (requestId !== financeInstallmentOrdersRequestId || !container.isConnected) return;
-        const installmentOrders = orders.filter(order => order.payment_method === 'credito');
+        const installmentOrders = orders.filter(order => usesInstallments(order.payment_method));
 
         await Promise.all(installmentOrders.map(async (order) => {
             try {
@@ -937,7 +940,7 @@ function renderFinanceInstallmentOrders() {
 
     const orders = financeInstallmentOrders;
     if (!orders.length) {
-        container.innerHTML = '<p class="products-empty">Nenhum pedido no crédito encontrado.</p>';
+        container.innerHTML = '<p class="products-empty">Nenhum pedido no crédito ou parcelado encontrado.</p>';
         return;
     }
 
@@ -969,7 +972,7 @@ function renderFinanceInstallmentOrders() {
                 </tbody>
             </table>
         </div>
-        ${financePagerHtml('finance-installments', 'Páginas das parcelas dos pedidos', slice, orders.length, 'pedido no crédito', 'pedidos no crédito')}`;
+        ${financePagerHtml('finance-installments', 'Páginas das parcelas dos pedidos', slice, orders.length, 'pedido parcelado', 'pedidos parcelados')}`;
 }
 
 function renderInstallmentPayments(list, summary) {
