@@ -3,7 +3,7 @@
    Pensada para leitura fácil: poucos blocos, letras grandes e
    frases curtas, com o que precisa de atenção logo no começo.
    Depende de: pages.js (content, removeClasses, showSkeleton, skeletonLine),
-   orders.js (ORDER_STATUSES, parseDeadline, formatOrderNumber) e
+   orders.js (ORDER_STATUSES, parseDeadline, formatOrderNumber, productImageSrc) e
    finance.js (formatMoney, animateNumber, localISODate, formatFinanceDate)
    ============================================================ */
 
@@ -77,6 +77,22 @@ function overviewPage() {
     <div data-overview="urgent" aria-live="polite"></div>
 </section>
 
+<!-- Mais vendidos do mês -->
+<section class="products-section overview-section" aria-labelledby="overview-best-title">
+    <div class="overview-section-header">
+        <div>
+            <h2 id="overview-best-title">Mais vendidos do mês</h2>
+            <p>Peças dos pedidos com pagamento recebido.</p>
+        </div>
+        <div class="overview-month-nav" role="group" aria-label="Mês dos mais vendidos">
+            <button type="button" class="btn-cancel" data-best-step="-1" aria-label="Mês anterior"><i data-lucide="chevron-left"></i></button>
+            <strong data-best-month aria-live="polite"></strong>
+            <button type="button" class="btn-cancel" data-best-step="1" aria-label="Próximo mês"><i data-lucide="chevron-right"></i></button>
+        </div>
+    </div>
+    <div data-overview="best" aria-live="polite"></div>
+</section>
+
 <!-- Lucro dos últimos meses -->
 <section class="products-section overview-section" aria-labelledby="overview-profit-title">
     <div class="overview-section-header">
@@ -104,6 +120,7 @@ function overviewPage() {
     loadOverviewSection(page, ["urgent"], ["open", "late"], ORDERS_API_URL,
         "Não foi possível carregar os pedidos.",
         (orders) => renderOverviewOrders(page, orders, today));
+    initOverviewBestSellers(page, today);
 }
 
 /* ---------- Carregamento ---------- */
@@ -223,6 +240,70 @@ function renderOverviewTrend(page, difference, previousName) {
     caption.textContent = state === "flat"
         ? `O mesmo que em ${previousName}`
         : `${formatMoney(Math.abs(cents) / 100)} a ${state === "up" ? "mais" : "menos"} que em ${previousName}`;
+}
+
+/* ---------- Mais vendidos do mês ---------- */
+
+function initOverviewBestSellers(page, today) {
+    const region = page.querySelector('[data-overview="best"]');
+    const next = page.querySelector('[data-best-step="1"]');
+    let month = new Date(today.getFullYear(), today.getMonth(), 1);
+
+    const load = () => {
+        const shown = month;
+        page.querySelector("[data-best-month]").textContent = overviewMonthLabel.format(shown);
+        next.disabled = shown.getFullYear() === today.getFullYear() && shown.getMonth() === today.getMonth();
+        showSkeleton(region, overviewListSkeleton());
+        fetchBestSellers(localISODate(shown).slice(0, 7))
+            .then((items) => renderBestSellers(items, overviewMonthLabel.format(shown)), (error) => {
+                console.error("Erro ao carregar os mais vendidos:", error);
+                return '<p class="products-empty overview-empty" role="alert">Não foi possível carregar os mais vendidos.</p>';
+            })
+            .then((markup) => {
+                // Se o mês mudou enquanto carregava, esta resposta não vale mais
+                if (!page.isConnected || shown !== month) return;
+                region.innerHTML = markup;
+                region.removeAttribute("aria-busy");
+                lucide.createIcons();
+            });
+    };
+
+    page.querySelectorAll("[data-best-step]").forEach((button) => button.addEventListener("click", () => {
+        month = new Date(month.getFullYear(), month.getMonth() + Number(button.dataset.bestStep), 1);
+        load();
+    }));
+    load();
+}
+
+async function fetchBestSellers(month) {
+    const response = await apiFetch(`/api/mais-vendidos?month=${month}`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return (await response.json()).items;
+}
+
+function renderBestSellers(items, monthLabel) {
+    if (!items.length) return `<p class="products-empty overview-empty">Nenhum item vendido em ${monthLabel}.</p>`;
+
+    const visible = items.slice(0, 5);
+    const hidden = items.length - visible.length;
+    return `
+        <ol class="overview-list">
+            ${visible.map((item, index) => {
+                const src = productImageSrc(item);
+                return `<li class="overview-item overview-best-item" style="--i: ${index}">
+                    <span class="overview-best-position" aria-hidden="true">${index + 1}º</span>
+                    <span class="overview-best-image">${src
+                        ? `<img src="${escapeHtml(src).replace(/"/g, "&quot;")}" alt="" loading="lazy">`
+                        : '<i data-lucide="package"></i>'}</span>
+                    <div class="overview-item-info">
+                        <strong>${escapeHtml(item.name)}</strong>
+                        <span>${formatMoney(item.total)} em vendas</span>
+                    </div>
+                    <span class="overview-due">${item.quantity} ${item.quantity === 1 ? "peça" : "peças"}</span>
+                </li>`;
+            }).join("")}
+        </ol>
+        ${hidden > 0 ? `<p class="overview-more">E mais ${hidden} ${hidden === 1 ? "item vendido" : "itens vendidos"} no mês.</p>` : ""}`;
 }
 
 /* ---------- Pedidos ---------- */

@@ -3100,6 +3100,57 @@ a.spec-chip:hover {
 
 .overview-all-good svg { flex-shrink: 0; width: 22px; height: 22px; color: var(--primary); }
 
+/* Mais vendidos do mês */
+.overview-month-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.overview-month-nav strong {
+  min-width: 150px;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.overview-month-nav button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+}
+
+.overview-month-nav button svg { width: 18px; height: 18px; }
+.overview-month-nav button:not(:disabled):hover { border-color: var(--primary); }
+.overview-month-nav button:disabled { opacity: 0.4; cursor: default; }
+
+.overview-best-item { flex-wrap: nowrap; }
+.overview-best-item .overview-item-info { flex: 1 1 0; }
+
+.overview-best-position {
+  flex-shrink: 0;
+  width: 28px;
+  font: 600 18px/1 "Outfit", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-best-image {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--nav-hover);
+  color: var(--text-muted);
+}
+
+.overview-best-image img { width: 100%; height: 100%; object-fit: cover; }
+.overview-best-image svg { width: 20px; height: 20px; }
+
 /* Gráfico de lucro: uma coluna por mês, com o valor sempre escrito em cima */
 .overview-columns {
   display: grid;
@@ -3197,6 +3248,15 @@ a.spec-chip:hover {
   .overview-section { padding: 18px; }
   .overview-button { width: 100%; justify-content: center; }
   .overview-columns { gap: 6px; }
+  .overview-month-nav { width: 100%; justify-content: space-between; }
+  /* Quantidade embaixo do nome, para o nome usar a largura toda */
+  .overview-best-item {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    gap: 8px 10px;
+    padding: 12px;
+  }
+  .overview-best-item .overview-due { grid-column: 3; justify-self: start; }
   .overview-col { grid-template-rows: auto 150px auto; }
   .overview-col-plot { height: 150px; }
   /* No celular o valor quebra em duas linhas em vez de ser cortado */

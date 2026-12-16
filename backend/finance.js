@@ -98,6 +98,21 @@ export function garantirTabelaFinanceiro() {
                 KEY idx_installment_paid_at (paid_at)
             ) DEFAULT CHARSET=utf8mb4`);
 
+            // Itens de cada venda. Ficam guardados aqui porque o pedido pago e entregue
+            // é excluído. sold_on: 1º pagamento das vendas parceladas (a data do
+            // lançamento muda a cada parcela); NULL = vale a data do lançamento.
+            await db.query(`CREATE TABLE IF NOT EXISTS finance_entry_items (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                entry_id INT NOT NULL,
+                sold_on DATE NULL,
+                product_id INT NULL,
+                product_name VARCHAR(120) NOT NULL,
+                quantity INT NOT NULL,
+                unit_price DECIMAL(12, 2) NULL,
+                KEY idx_entry_items_entry (entry_id)
+            ) DEFAULT CHARSET=utf8mb4`);
+            await garantirTabelaItens();
+
             // NULL preserva o valor calculado dos pagamentos gravados antes desta coluna.
             await garantirColuna('order_installment_payments', 'amount', 'DECIMAL(10, 2) NULL');
             const [[numeroParcela]] = await db.query("SHOW COLUMNS FROM order_installment_payments LIKE 'installment_number'");
@@ -183,6 +198,7 @@ async function garantirEntregaPagamento() {
 
 // Exclui um pedido. A receita dele continua no Financeiro.
 export async function excluirPedido(conn, id) {
+    await guardarItensVendidos(conn, id);
     await desvincularReceita(conn, id);
     await conn.query('DELETE FROM order_installment_payments WHERE order_id = ?', [id]);
     await conn.query('DELETE FROM order_items WHERE order_id = ?', [id]);
@@ -377,6 +393,11 @@ export async function sincronizarReceitas(conn, ids, { atualizar = false } = {})
         // No crédito, a receita corresponde às parcelas efetivamente pagas.
         const registrar = valorRecebido > 0;
         if (!registrar) {
+            await conn.query(
+                `DELETE FROM finance_entry_items
+                  WHERE entry_id IN (SELECT id FROM finance_entries WHERE order_id = ?)`,
+                [pedido.id]
+            );
             await conn.query('DELETE FROM finance_entries WHERE order_id = ?', [pedido.id]);
             continue;
         }
@@ -394,7 +415,22 @@ export async function sincronizarReceitas(conn, ids, { atualizar = false } = {})
              ON DUPLICATE KEY UPDATE ${reescrever}`,
             [descricaoDoPedido(pedido), arredondar(valorRecebido), lucro, dataRecebimento, pedido.id, pedido.payment_method || null, pedido.installments || null]
         );
+        await guardarItensVendidos(conn, pedido.id);
     }
+}
+
+// Copia os itens do pedido para a receita dele (usado em "Mais vendidos do mês").
+async function guardarItensVendidos(conn, orderId) {
+    const [[receita]] = await conn.query('SELECT id FROM finance_entries WHERE order_id = ?', [orderId]);
+    if (!receita) return;
+    await conn.query('DELETE FROM finance_entry_items WHERE entry_id = ?', [receita.id]);
+    await conn.query(
+        `INSERT INTO finance_entry_items (entry_id, sold_on, product_id, product_name, quantity, unit_price)
+         SELECT ?, (SELECT MIN(paid_at) FROM order_installment_payments WHERE order_id = ?),
+                product_id, product_name, quantity, unit_price
+           FROM order_items WHERE order_id = ? ORDER BY id`,
+        [receita.id, orderId, orderId]
+    );
 }
 
 // Pedido excluído do quadro: o dinheiro já entrou, então a receita fica
@@ -569,6 +605,7 @@ router.delete('/:id', async (req, res) => {
         }
 
         await db.query('DELETE FROM finance_entries WHERE id = ?', [req.params.id]);
+        await db.query('DELETE FROM finance_entry_items WHERE entry_id = ?', [req.params.id]);
 
         res.json({ message: 'Lançamento excluído' });
     } catch (erro) {

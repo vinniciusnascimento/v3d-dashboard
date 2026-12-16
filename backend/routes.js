@@ -20,6 +20,7 @@ import financeRouter, {
     pagaEmParcelas
 } from './finance.js';
 import budgetsRouter from './budgets.js';
+import bestSellersRouter from './best-sellers.js';
 import productCategoriesRouter from './product-categories.js';
 import promotionsRouter, {
     garantirEstruturaVitrine,
@@ -46,6 +47,9 @@ const router = express.Router();
 
 // /finance
 router.use('/finance', financeRouter);
+
+// /mais-vendidos (ranking do mês na Visão geral)
+router.use('/mais-vendidos', bestSellersRouter);
 
 // /budgets (orçamentos pendentes)
 router.use('/budgets', budgetsRouter);
