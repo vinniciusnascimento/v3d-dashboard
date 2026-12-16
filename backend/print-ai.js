@@ -1,6 +1,7 @@
 import express from 'express';
 import db from './db.js';
 import { garantirTabelaItens } from './orders-core.js';
+import { garantirTabelaVariacoes } from './product-variations.js';
 import { garantirColunaGramas, partesDoProduto } from './product-filaments.js';
 
 // IA organizadora da Ordem de impressão.
@@ -21,7 +22,7 @@ function diasAte(prazo, hoje) {
 }
 
 async function carregarPedidos() {
-    await Promise.all([garantirTabelaItens(), garantirColunaGramas()]);
+    await Promise.all([garantirTabelaItens(), garantirColunaGramas(), garantirTabelaVariacoes()]);
     const [pedidos] = await db.query(
         `SELECT id, number, customer, status, position, notes,
                 DATE_FORMAT(deadline, '%Y-%m-%d') AS deadline
@@ -33,9 +34,12 @@ async function carregarPedidos() {
 
     const [itens] = await db.query(
         `SELECT i.order_id, i.product_name, i.quantity, p.material, p.colors,
-                p.print_minutes, p.filament_grams, p.filament_parts
+                IF(v.id IS NULL, p.print_minutes, v.print_minutes) AS print_minutes,
+                IF(v.id IS NULL, p.filament_grams, NULL) AS filament_grams,
+                IF(v.id IS NULL, p.filament_parts, v.filament_parts) AS filament_parts
            FROM order_items i
       LEFT JOIN products p ON p.id = i.product_id
+      LEFT JOIN product_variations v ON v.id = i.variation_id
           WHERE i.order_id IN (?)
        ORDER BY i.id`,
         [pedidos.map((p) => p.id)]

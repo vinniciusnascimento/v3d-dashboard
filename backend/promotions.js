@@ -301,7 +301,8 @@ export async function anexarVitrine(produtos) {
         if (normal > 0) {
             if (produto.promo_price != null && centavos(produto.promo_price) < normal
                 && noPeriodo(hoje, produto.promo_start, produto.promo_end)) {
-                melhor = { preco: centavos(produto.promo_price), label: 'Oferta', fim: produto.promo_end };
+                // Variações: o preço de oferta é o da mais barata; as outras levam o mesmo desconto
+                melhor = { fator: centavos(produto.promo_price) / normal, preco: centavos(produto.promo_price), label: 'Oferta', fim: produto.promo_end };
             }
             for (const c of campanhas) {
                 const vale = Number(c.all_products) === 1
@@ -310,7 +311,7 @@ export async function anexarVitrine(produtos) {
                 if (!vale) continue;
                 const preco = Math.round(normal * (1 - Number(c.discount_percent) / 100));
                 if (preco < normal && (!melhor || preco < melhor.preco)) {
-                    melhor = { preco, label: c.name, fim: c.ends_on };
+                    melhor = { fator: 1 - Number(c.discount_percent) / 100, preco, label: c.name, fim: c.ends_on };
                 }
             }
         }
@@ -320,6 +321,9 @@ export async function anexarVitrine(produtos) {
         produto.sale_ends = melhor?.fim ?? null;
         produto.discount_percent = melhor ? Math.round((1 - melhor.preco / normal) * 100) : null;
         produto.on_sale = Boolean(melhor);
+        for (const variacao of produto.variations || []) {
+            variacao.sale_price = melhor ? reais(Math.round(centavos(variacao.price) * melhor.fator)) : null;
+        }
     }
     return produtos;
 }

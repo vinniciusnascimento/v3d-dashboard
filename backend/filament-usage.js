@@ -2,6 +2,7 @@ import express from 'express';
 import db from './db.js';
 import { garantirPesoInicial } from './filament.js';
 import { garantirTabelaItens } from './orders-core.js';
+import { garantirTabelaVariacoes } from './product-variations.js';
 import { garantirColunaGramas, partesDoProduto } from './product-filaments.js';
 
 // Consumo de filamento por pedido: cada registro desconta gramas de um carretel.
@@ -181,14 +182,17 @@ router.get('/orders/:id/filamentos/plano', async (req, res) => {
     const orderId = parseId(req.params.id);
     if (!orderId) return res.status(400).json({ error: 'ID inválido.' });
 
-    await Promise.all([garantirTabelaConsumo(), garantirTabelaItens(), garantirColunaGramas()]);
+    await Promise.all([garantirTabelaConsumo(), garantirTabelaItens(), garantirColunaGramas(), garantirTabelaVariacoes()]);
     const [[order]] = await db.execute('SELECT id, number, customer FROM orders WHERE id = ?', [orderId]);
     if (!order) return res.status(404).json({ error: 'Pedido não encontrado.' });
 
     const [items] = await db.execute(
-        `SELECT i.product_name, i.quantity, p.filament_grams, p.filament_parts
+        `SELECT i.product_name, i.quantity,
+                IF(v.id IS NULL, p.filament_grams, NULL) AS filament_grams,
+                IF(v.id IS NULL, p.filament_parts, v.filament_parts) AS filament_parts
          FROM order_items i
          LEFT JOIN products p ON p.id = i.product_id
+         LEFT JOIN product_variations v ON v.id = i.variation_id
          WHERE i.order_id = ? ORDER BY i.id`,
         [orderId],
     );

@@ -14,8 +14,11 @@ export function garantirTabelaItens() {
             product_name VARCHAR(120) NOT NULL,
             quantity INT NOT NULL,
             unit_price DECIMAL(12,2) NULL,
+            variation_id INT NULL,
             INDEX idx_order_items_order (order_id)
-        )`).catch(err => { orderItemsReady = null; throw err; });
+        )`).then(() => db.query('ALTER TABLE order_items ADD COLUMN variation_id INT NULL').catch(err => {
+            if (err.code !== 'ER_DUP_FIELDNAME') throw err; // já existe
+        })).catch(err => { orderItemsReady = null; throw err; });
     }
     return orderItemsReady;
 }
@@ -28,6 +31,7 @@ export function validarItens(body) {
     if (!source.length || source.length > 100) return null;
     const items = source.map(item => ({
         product_id: item.product_id == null || item.product_id === '' ? null : Number(item.product_id),
+        variation_id: item.variation_id == null || item.variation_id === '' ? null : Number(item.variation_id),
         name: String(item.name || item.product_name || '').trim(),
         quantity: Number(item.quantity),
         unit_price: item.unit_price === '' || item.unit_price == null ? null : Number(item.unit_price)
@@ -35,6 +39,7 @@ export function validarItens(body) {
     if (items.some(item => !item.name || item.name.length > 120 || !Number.isInteger(item.quantity) ||
             item.quantity < 1 || item.quantity > 100000 ||
             (item.product_id !== null && (!Number.isInteger(item.product_id) || item.product_id < 1)) ||
+            (item.variation_id !== null && (!Number.isInteger(item.variation_id) || item.variation_id < 1 || item.product_id === null)) ||
             (item.unit_price !== null && (!Number.isFinite(item.unit_price) || item.unit_price < 0 || item.unit_price > 99999999)))) return null;
     return items;
 }
@@ -51,8 +56,8 @@ export function resumoItens(items) {
 export async function gravarItens(conn, id, items) {
     await conn.query('DELETE FROM order_items WHERE order_id = ?', [id]);
     for (const item of items) {
-        await conn.query(`INSERT INTO order_items (order_id, product_id, product_name, quantity, unit_price)
-                          VALUES (?, ?, ?, ?, ?)`, [id, item.product_id, item.name, item.quantity, item.unit_price]);
+        await conn.query(`INSERT INTO order_items (order_id, product_id, variation_id, product_name, quantity, unit_price)
+                          VALUES (?, ?, ?, ?, ?, ?)`, [id, item.product_id, item.variation_id ?? null, item.name, item.quantity, item.unit_price]);
     }
 }
 
@@ -64,7 +69,7 @@ export async function juntarItens(orders) {
     const byOrder = new Map();
     for (const item of rows) {
         if (!byOrder.has(item.order_id)) byOrder.set(item.order_id, []);
-        byOrder.get(item.order_id).push({ product_id: item.product_id, name: item.product_name,
+        byOrder.get(item.order_id).push({ product_id: item.product_id, variation_id: item.variation_id, name: item.product_name,
             quantity: item.quantity, unit_price: item.unit_price });
     }
     for (const order of orders) {

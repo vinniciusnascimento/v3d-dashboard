@@ -94,6 +94,20 @@ function tagsFieldHtml(prefix) {
                     </div>`;
 }
 
+// Variações (ex.: 3,5cm e 10cm). Com elas, preço, lucro, filamento e tempo
+// ficam em cada variação (ver createVariationsField em app.js).
+function variationsFieldHtml(prefix) {
+    return `
+                    <div class="form-group">
+                        <span class="form-label" id="${prefix}-variations-label">Variações</span>
+                        <div class="variations" id="${prefix}-variations" role="group" aria-labelledby="${prefix}-variations-label"></div>
+                        <button type="button" class="btn-cancel filament-parts-add" id="${prefix}-variations-add">
+                            <i data-lucide="plus"></i> Adicionar variação
+                        </button>
+                        <small class="form-hint">Use quando o produto tem opções, como 3,5cm e 10cm. O cliente precisa escolher uma no site, e você no pedido. Sem opções, deixe vazio.</small>
+                    </div>`;
+}
+
 function showcaseFieldsHtml(prefix) {
     const flag = (name, label, hint, checked = false) => `
                             <label class="flag-option">
@@ -254,6 +268,8 @@ const productsTemplate = `
 
                     ${tagsFieldHtml("product")}
 
+                    ${variationsFieldHtml("product")}
+
                     <div class="form-grid">
 
                         <div class="form-group">
@@ -369,6 +385,8 @@ const productsTemplate = `
                     </div>
 
                     ${tagsFieldHtml("edit")}
+
+                    ${variationsFieldHtml("edit")}
 
                     <div class="form-grid">
 
@@ -542,6 +560,11 @@ const productsTemplate = `
                     </div>
                 </dl>
 
+                <div class="order-detail-item" id="product-detail-variations-group" hidden>
+                    <dt>Variações</dt>
+                    <dd><ul class="variation-summary" id="product-detail-variations"></ul></dd>
+                </div>
+
                 <div class="order-detail-item">
                     <dt>Filamento por unidade</dt>
                     <dd id="product-detail-filaments"></dd>
@@ -682,6 +705,7 @@ function ordersPage() {
                         <input type="text" id="order-product" placeholder="Buscar produto no catálogo ou digitar" maxlength="120" autocomplete="off">
                         <div class="picker-panel" id="picker-panel" hidden><div class="picker-grid" id="picker-grid"></div></div>
                     </div>
+                    <select class="order-variation" id="order-variation" aria-label="Variação do produto" hidden></select>
                     <div class="order-add-line">
                         <input type="number" id="order-quantity" min="1" step="1" value="1" aria-label="Quantidade a adicionar">
                         <input type="number" id="order-unit-price" min="0" step="0.01" placeholder="Preço un. (R$)" aria-label="Preço unitário a adicionar">
@@ -794,6 +818,7 @@ function ordersPage() {
                         <input type="text" id="edit-order-product" placeholder="Buscar produto no catálogo ou digitar" maxlength="120" autocomplete="off">
                         <div class="picker-panel" id="edit-picker-panel" hidden><div class="picker-grid" id="edit-picker-grid"></div></div>
                     </div>
+                    <select class="order-variation" id="edit-order-variation" aria-label="Variação do produto" hidden></select>
                     <div class="order-add-line">
                         <input type="number" id="edit-order-quantity" min="1" step="1" value="1" aria-label="Quantidade a adicionar">
                         <input type="number" id="edit-order-unit-price" min="0" step="0.01" placeholder="Preço un. (R$)" aria-label="Preço unitário a adicionar">

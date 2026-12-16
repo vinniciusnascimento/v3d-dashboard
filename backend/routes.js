@@ -20,6 +20,14 @@ import financeRouter, {
     pagaEmParcelas
 } from './finance.js';
 import budgetsRouter from './budgets.js';
+import {
+    garantirTabelaVariacoes,
+    lerVariacoes,
+    copiarMaisBarata,
+    gravarVariacoes,
+    anexarVariacoes,
+    conferirVariacoes
+} from './product-variations.js';
 import bestSellersRouter from './best-sellers.js';
 import productCategoriesRouter from './product-categories.js';
 import promotionsRouter, {
@@ -165,12 +173,14 @@ router.get('/produtos', async (req, res) => {
         await garantirColunaGramas();
         await garantirLucroProdutos();
         await garantirEstruturaVitrine();
+        await garantirTabelaVariacoes();
         const [produtos] = await db.query(
             `SELECT p.*, (pi.product_id IS NOT NULL) AS has_image
                FROM products p
           LEFT JOIN product_images pi ON pi.product_id = p.id`
         );
         for (const produto of produtos) produto.filament_parts = partesDoProduto(produto);
+        await anexarVariacoes(produtos);
         await anexarVitrine(produtos);
 
         res.json(produtos);
@@ -202,6 +212,9 @@ router.get('/produtos/:id/imagem', async (req, res) => {
 
 router.post("/produtos", receberImagem, async (req, res) => {
     try {
+        const { list: variacoes, error: erroVariacoes } = lerVariacoes(req.body);
+        if (erroVariacoes) return res.status(400).json({ erro: erroVariacoes });
+        copiarMaisBarata(req.body, variacoes);
         const { name, desc, category, price, size, material, colors } = req.body;
         const file = req.file;
         const makerworldUrl = normalizarLinkMakerworld(req.body.makerworld_url);
@@ -228,6 +241,7 @@ router.post("/produtos", receberImagem, async (req, res) => {
         await garantirLucroProdutos();
         await garantirImagemOpcional();
         await garantirEstruturaVitrine();
+        await garantirTabelaVariacoes();
         const [result] = await db.query(
             `INSERT INTO products (name, \`desc\`, category, price, profit, size, material, colors, makerworld_url,
                                    filament_grams, filament_parts, print_minutes, image)
@@ -238,6 +252,7 @@ router.post("/produtos", receberImagem, async (req, res) => {
 
         await gravarEtiquetas(db, result.insertId, vitrine.tags ?? [categoria]);
         await gravarSituacao(db, result.insertId, vitrine.flags, vitrine.promo);
+        await gravarVariacoes(db, result.insertId, variacoes);
         if (file) await salvarImagem(db, result.insertId, file);
 
         res.status(201).json({ message: "Produto criado", id: result.insertId });
@@ -250,6 +265,9 @@ router.post("/produtos", receberImagem, async (req, res) => {
 router.put('/produtos/:id', receberImagem, async (req, res) => {
     try {
         const { id } = req.params;
+        const { list: variacoes, error: erroVariacoes } = lerVariacoes(req.body);
+        if (erroVariacoes) return res.status(400).json({ erro: erroVariacoes });
+        copiarMaisBarata(req.body, variacoes);
         const { name, desc, category, price, size, material, colors } = req.body;
         const file = req.file;
         const image = file ? file.originalname : null;
@@ -281,6 +299,7 @@ router.put('/produtos/:id', receberImagem, async (req, res) => {
         await garantirColunaGramas();
         await garantirLucroProdutos();
         await garantirEstruturaVitrine();
+        await garantirTabelaVariacoes();
         const [result] = await db.query(
             `UPDATE products
                 SET name = ?, \`desc\` = ?, category = COALESCE(?, category), price = ?,
@@ -304,6 +323,7 @@ router.put('/produtos/:id', receberImagem, async (req, res) => {
         if (vitrine.tags) await gravarEtiquetas(db, id, vitrine.tags);
         await gravarSituacao(db, id, vitrine.flags, vitrine.promo);
 
+        await gravarVariacoes(db, id, variacoes);
         if (file) await salvarImagem(db, id, file);
 
         res.json({ message: "Produto atualizado" });
@@ -320,6 +340,8 @@ router.delete('/produtos/:id', async (req, res) => {
         await db.query('DELETE FROM product_images WHERE product_id = ?', [id]);
         await garantirEstruturaVitrine();
         await db.query('DELETE FROM product_category_links WHERE product_id = ?', [id]);
+        await garantirTabelaVariacoes();
+        await db.query('UPDATE product_variations SET removed = 1 WHERE product_id = ?', [id]);
         await db.query("DELETE FROM promo_campaign_targets WHERE target_type = 'product' AND target_id = ?", [id]);
 
         const [result] = await db.query(
@@ -483,6 +505,8 @@ router.post("/orders", async (req, res) => {
         if (pagamento === undefined || parcelas === undefined) return res.status(400).json({ erro: 'Pagamento ou parcelas inválidos' });
         await garantirTabelaFinanceiro();
         await garantirTabelaItens();
+        const erroVariacao = await conferirVariacoes(items);
+        if (erroVariacao) return res.status(400).json({ erro: erroVariacao });
         conn = await db.getConnection();
         await conn.beginTransaction();
         const criado = await inserirPedido(conn, { customer: customer.trim(), items, deadline, notes, pagamento, parcelas });
@@ -630,6 +654,10 @@ router.put("/orders/:id", async (req, res) => {
 
         await garantirTabelaFinanceiro();
         await garantirTabelaItens();
+
+        const [itensAtuais] = await db.query('SELECT product_id, variation_id FROM order_items WHERE order_id = ?', [id]);
+        const erroVariacao = await conferirVariacoes(items, itensAtuais);
+        if (erroVariacao) return res.status(400).json({ erro: erroVariacao });
 
         conn = await db.getConnection();
         await conn.beginTransaction();

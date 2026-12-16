@@ -325,9 +325,32 @@ function renderProductPickerCards(grid, catalog, search, emptyMessage) {
         return `<button type="button" class="picker-card" data-id="${escapeHtml(String(product.id)).replace(/"/g, "&quot;")}">
             <span class="picker-card-image">${src ? `<img src="${escapeHtml(src).replace(/"/g, "&quot;")}" alt="" loading="lazy">` : '<i data-lucide="image"></i>'}</span>
             <span class="picker-card-name">${escapeHtml(product.name)}</span>
-            <span class="picker-card-price">${formatPrice(product.on_sale ? product.sale_price : product.price)}</span></button>`;
+            <span class="picker-card-price">${hasVariations(product) ? "A partir de " : ""}${formatPrice(product.on_sale ? product.sale_price : product.price)}</span></button>`;
     }).join("") : `<p class="picker-empty">${escapeHtml(emptyMessage)}</p>`;
     lucide.createIcons();
+}
+
+const productOfItem = (item) => item.product_id == null ? null
+    : pickerProducts.find((p) => String(p.id) === String(item.product_id));
+
+// "Mini Jesus (10cm)", cabendo nos 120 caracteres do nome do item
+function variationItemName(product, variation) {
+    const suffix = ` (${variation.name})`;
+    return product.name.slice(0, 120 - suffix.length).trimEnd() + suffix;
+}
+
+const variationOptionsHtml = (product, selectedId) => product.variations.map((v) =>
+    `<option value="${v.id}"${v.id === selectedId ? " selected" : ""}>${escapeHtml(v.name)} — ${formatPrice(variationPrice(v))}</option>`).join("");
+
+// Troca de variação de um item que já está no pedido. Pedido antigo pode não
+// ter a variação informada, ou ter uma que saiu do cadastro.
+function itemVariationHtml(item) {
+    const product = productOfItem(item);
+    if (!hasVariations(product)) return "";
+    const known = product.variations.some((v) => v.id === item.variation_id);
+    return `<select class="item-variation" aria-label="Variação de ${escapeHtml(item.name)}">
+        ${known ? "" : `<option value="" selected>${item.variation_id ? "Variação fora do cadastro" : "Variação não informada"}</option>`}
+        ${variationOptionsHtml(product, item.variation_id)}</select>`;
 }
 
 // Editor de múltiplos itens reutilizado nos modais de criação e edição.
@@ -347,6 +370,7 @@ function initItemsEditor(prefix) {
     const addBtn = document.getElementById(id('order-add-product'));
     const list = document.getElementById(id('order-items'));
     const total = document.getElementById(id('order-price'));
+    const variationSelect = document.getElementById(id('order-variation'));
     // prefixo "" = novo pedido, "edit-" = edição, "budget-" = orçamentos
     const panel = document.getElementById(`${prefix}picker-panel`);
     const grid = document.getElementById(`${prefix}picker-grid`);
@@ -355,7 +379,7 @@ function initItemsEditor(prefix) {
     let items = [], selectedProduct = null;
     function render() {
         list.innerHTML = items.map((item, index) => `<div class="order-item-row" data-index="${index}">
-            <div class="order-item-name">${escapeHtml(item.name)}</div>
+            <div class="order-item-name">${escapeHtml(item.name)}${itemVariationHtml(item)}</div>
             <label>Qtd.<input class="item-qty" type="number" min="1" step="1" value="${item.quantity}" aria-label="Quantidade de ${escapeHtml(item.name)}"></label>
             <label>Un. (R$)<input class="item-price" type="number" min="0" step="0.01" value="${item.unit_price ?? ''}" placeholder="A definir" aria-label="Preço de ${escapeHtml(item.name)}"></label>
             <span class="order-item-subtotal">${item.unit_price == null ? 'A definir' : formatPrice(Math.round(item.unit_price * 100) * item.quantity / 100)}</span>
@@ -365,19 +389,52 @@ function initItemsEditor(prefix) {
         total.value = items.length && complete ? (items.reduce((acc, item) => acc + Math.round(item.unit_price * 100) * item.quantity, 0) / 100).toFixed(2) : '';
         lucide.createIcons();
     }
+    // Produto com variações: mostra a escolha e só libera o preço depois dela
+    function selectProduct(product) {
+        selectedProduct = product;
+        variationSelect.hidden = !hasVariations(product);
+        variationSelect.innerHTML = hasVariations(product)
+            ? `<option value="">Escolha a variação *</option>${variationOptionsHtml(product)}` : '';
+        if (hasVariations(product) && product.variations.length === 1) {
+            variationSelect.value = product.variations[0].id;
+        }
+        fillVariationPrice();
+    }
+    const chosenVariation = () => selectedProduct?.variations?.find((v) => String(v.id) === variationSelect.value);
+    function fillVariationPrice() {
+        if (!hasVariations(selectedProduct)) return;
+        const variation = chosenVariation();
+        unitPrice.value = variation ? variationPrice(variation).toFixed(2) : '';
+    }
+    variationSelect.addEventListener('change', fillVariationPrice);
     function add() {
-        const name = input.value.trim();
+        let name = input.value.trim();
+        // Nome digitado à mão igual ao de um produto com variações: também precisa escolher
+        if (!selectedProduct) {
+            const typed = pickerProducts.find((p) => hasVariations(p) && p.name.trim().toLowerCase() === name.toLowerCase());
+            if (typed) selectProduct(typed);
+        }
+        const variation = chosenVariation();
+        if (hasVariations(selectedProduct)) {
+            if (!variation) {
+                panel.hidden = true;
+                alert(`Escolha a variação de "${selectedProduct.name}".`);
+                variationSelect.focus();
+                return false;
+            }
+            name = variationItemName(selectedProduct, variation);
+        }
         const quantity = Number(qty.value);
         const price = unitPrice.value === '' ? null : Number(unitPrice.value);
         if (!name || !Number.isInteger(quantity) || quantity < 1 || (price !== null && (!Number.isFinite(price) || price < 0))) {
             alert('Informe produto, quantidade válida e preço unitário não negativo.'); return false;
         }
-        items.push({ name, quantity, unit_price: price, product_id: selectedProduct?.id ?? null });
-        input.value = ''; qty.value = '1'; unitPrice.value = ''; selectedProduct = null;
+        items.push({ name, quantity, unit_price: price, product_id: selectedProduct?.id ?? null, variation_id: variation?.id ?? null });
+        input.value = ''; qty.value = '1'; unitPrice.value = ''; selectProduct(null);
         panel.hidden = true; render(); input.focus(); return true;
     }
     addBtn.addEventListener('click', add);
-    input.addEventListener('input', () => { selectedProduct = null; showPicker(); });
+    input.addEventListener('input', () => { selectProduct(null); showPicker(); });
     input.addEventListener('focus', showPicker);
     input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); add(); } });
     function showPicker() {
@@ -391,7 +448,8 @@ function initItemsEditor(prefix) {
         // Com promoção valendo, o pedido já sai com o preço de oferta
         const unit = product.on_sale ? product.sale_price : product.price;
         input.value = product.name; unitPrice.value = unit == null ? '' : Number(unit).toFixed(2);
-        selectedProduct = product; panel.hidden = true; qty.focus();
+        selectProduct(product); panel.hidden = true;
+        (hasVariations(product) && !chosenVariation() ? variationSelect : qty).focus();
     });
     document.addEventListener('click', event => { if (picker.isConnected && !picker.contains(event.target)) panel.hidden = true; });
     list.addEventListener('click', event => {
@@ -409,15 +467,23 @@ function initItemsEditor(prefix) {
             const value = event.target.value === '' ? null : Number(event.target.value);
             if (value !== null && (!Number.isFinite(value) || value < 0)) { alert('Preço inválido.'); render(); return; }
             item.unit_price = value;
+        } else if (event.target.classList.contains('item-variation')) {
+            const product = productOfItem(item);
+            const variation = product?.variations.find((v) => String(v.id) === event.target.value);
+            if (!variation) return;
+            item.variation_id = variation.id;
+            item.name = variationItemName(product, variation);
+            item.unit_price = variationPrice(variation);
         }
         render();
     });
     const editor = {
-        reset() { items = []; input.value = ''; qty.value = 1; unitPrice.value = ''; selectedProduct = null; panel.hidden = true; render(); },
+        reset() { items = []; input.value = ''; qty.value = 1; unitPrice.value = ''; selectProduct(null); panel.hidden = true; render(); },
         set(data) {
             items = data.map(item => ({
                 name: item.name || item.product_name, quantity: Number(item.quantity) || 1,
-                unit_price: item.unit_price == null ? null : Number(item.unit_price), product_id: item.product_id ?? null
+                unit_price: item.unit_price == null ? null : Number(item.unit_price), product_id: item.product_id ?? null,
+                variation_id: item.variation_id ?? null
             })); render();
         },
         get() { return items.map(item => ({ ...item })); }
@@ -1279,6 +1345,10 @@ function initOrderModals() {
                 body: JSON.stringify(body),
             });
 
+            if (response.status === 400) {
+                const { erro } = await response.json().catch(() => ({}));
+                if (erro) return alert(erro);
+            }
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
             const created = await response.json().catch(() => null);
@@ -1422,6 +1492,10 @@ function initOrderEditModal() {
                 body: JSON.stringify(body),
             });
 
+            if (response.status === 400) {
+                const { erro } = await response.json().catch(() => ({}));
+                if (erro) return alert(erro);
+            }
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
             await loadOrders();

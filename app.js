@@ -99,6 +99,7 @@ let newColorsField = null; // chips de cores do cadastro
 let editColorsField = null; // chips de cores da edição
 let newFilamentParts = null; // filamento por unidade (cadastro)
 let editFilamentParts = null; // filamento por unidade (edição)
+let newVariations = null, editVariations = null;     // variações (cadastro / edição)
 let newTagPicker = null, editTagPicker = null;       // etiquetas (cadastro / edição)
 let newShowcase = null, editShowcase = null;         // situação no site e oferta
 let escHandler = null;
@@ -298,11 +299,141 @@ function createFilamentPartsField({ list, addBtn }) {
     return field;
 }
 
-// "40 g + 10 g (50 g no total)" ou "45 g"
+/* ============================================================
+   Variações do produto (ex.: 3,5cm e 10cm), cada uma com preço, lucro,
+   filamento e tempo. Enquanto houver variações, os campos iguais do
+   produto somem e o preço mostra o da mais barata.
+   ============================================================ */
+const MAX_VARIATIONS = 20;
+
+function createVariationsField(prefix) {
+    const el = (name) => document.getElementById(`${prefix}-${name}`);
+    const list = el("variations");
+    const addBtn = el("variations-add");
+    const price = el("price");
+    const replaced = ["profit", "filament-parts", "print-hours"].map((name) => el(name).closest(".form-group"));
+    const rows = () => [...list.querySelectorAll(".variation")];
+    const value = (row, name) => row.querySelector(`[data-field="${name}"]`).value.trim();
+
+    function sync() {
+        const all = rows();
+        const has = all.length > 0;
+        replaced.forEach((group) => { group.hidden = has; });
+        addBtn.disabled = all.length >= MAX_VARIATIONS;
+        price.readOnly = has;
+        price.title = has ? "Preço da variação mais barata" : "";
+        all.forEach((row, index) => {
+            row.querySelector(".variation-remove").setAttribute("aria-label", `Remover variação ${value(row, "name") || index + 1}`);
+        });
+        if (!has) return;
+        const prices = all.map((row) => Number(value(row, "price"))).filter((n) => n > 0);
+        price.value = prices.length ? Math.min(...prices).toFixed(2) : "";
+        price.dispatchEvent(new Event("input")); // a oferta (%) acompanha o preço
+    }
+
+    function addRow(data = {}) {
+        const minutes = Number(data.print_minutes) || 0;
+        const row = document.createElement("div");
+        row.className = "variation";
+        if (data.id) row.dataset.id = data.id;
+        row.innerHTML = `
+            <label class="variation-name">Nome *<input type="text" data-field="name" maxlength="40" placeholder="Ex: 10cm"></label>
+            <button type="button" class="filament-part-remove variation-remove"><i data-lucide="trash-2"></i></button>
+            <label>Preço (R$) *<input type="number" data-field="price" min="0" step="0.01" placeholder="0,00"></label>
+            <label>Lucro (R$)<input type="number" data-field="profit" min="0" step="0.01" placeholder="Opcional"></label>
+            <label>Filamento (g)<input type="text" data-field="filament" inputmode="text" placeholder="45 ou 40+10"></label>
+            <div class="variation-time" role="group" aria-label="Tempo de impressão">
+                <label>Horas<input type="number" data-field="hours" min="0" max="1666" step="1" placeholder="0"></label>
+                <label>Min.<input type="number" data-field="minutes" min="0" max="59" step="1" placeholder="0"></label>
+            </div>`;
+        const set = (name, text) => { row.querySelector(`[data-field="${name}"]`).value = text ?? ""; };
+        set("name", data.name);
+        set("price", data.price);
+        set("profit", data.profit);
+        set("filament", (data.filament_parts || []).join("+"));
+        set("hours", minutes ? Math.floor(minutes / 60) : "");
+        set("minutes", minutes ? minutes % 60 : "");
+        list.appendChild(row);
+        sync();
+        lucide.createIcons();
+        return row;
+    }
+
+    // A primeira variação começa com o que já estava preenchido no produto
+    function currentProduct() {
+        const filament = [...el("filament-parts").querySelectorAll("input")].map((input) => input.value.trim()).filter(Boolean);
+        return {
+            name: el("size").value.trim().slice(0, 40),
+            price: price.value,
+            profit: el("profit").value,
+            filament_parts: filament,
+            print_minutes: readPrintTime(prefix).value,
+        };
+    }
+
+    addBtn.addEventListener("click", () => {
+        addRow(rows().length ? {} : currentProduct()).querySelector("input").focus();
+    });
+    list.addEventListener("input", sync);
+    list.addEventListener("click", (event) => {
+        const btn = event.target.closest(".variation-remove");
+        if (!btn) return;
+        btn.closest(".variation").remove();
+        sync();
+        addBtn.focus();
+    });
+
+    const field = {
+        // { variations: "[...]" } ou { error }
+        get() {
+            const variations = [];
+            for (const [index, row] of rows().entries()) {
+                const name = value(row, "name");
+                if (!name) return { error: `Dê um nome à ${index + 1}ª variação (ex: 10cm).` };
+                if (!(Number(value(row, "price")) > 0)) return { error: `Informe o preço da variação "${name}".` };
+                const filament = value(row, "filament");
+                const parts = filament ? filament.split("+").map((g) => Number(g.trim() || NaN)) : [];
+                if (parts.some((g) => !Number.isInteger(g) || g < 1 || g > 100000)) {
+                    return { error: `Filamento da variação "${name}": use gramas inteiras, como 45 ou 40+10.` };
+                }
+                const time = parsePrintTime(value(row, "hours"), value(row, "minutes"));
+                if (time.error) return { error: `Variação "${name}": ${time.error}` };
+                variations.push({
+                    id: Number(row.dataset.id) || null,
+                    name,
+                    price: value(row, "price"),
+                    profit: value(row, "profit"),
+                    filament_parts: parts,
+                    print_minutes: time.value,
+                });
+            }
+            return { variations: JSON.stringify(variations) };
+        },
+        set(variations) {
+            list.replaceChildren();
+            (variations || []).forEach(addRow);
+            sync();
+        },
+        reset() { field.set([]); },
+    };
+    field.reset();
+    return field;
+}
+
+const hasVariations = (produto) => Boolean(produto?.variations?.length);
+
+// Preço que vale para uma variação hoje (com promoção, se houver)
+const variationPrice = (variation) => Number(variation.sale_price ?? variation.price);
+
 /* ---------- Tempo de impressão (horas + minutos → minutos) ---------- */
 function readPrintTime(prefix) {
-    const hours = document.getElementById(`${prefix}-print-hours`).value.trim();
-    const minutes = document.getElementById(`${prefix}-print-minutes`).value.trim();
+    return parsePrintTime(
+        document.getElementById(`${prefix}-print-hours`).value.trim(),
+        document.getElementById(`${prefix}-print-minutes`).value.trim()
+    );
+}
+
+function parsePrintTime(hours, minutes) {
     if (!hours && !minutes) return { value: "" };
     const h = Number(hours || 0);
     const m = Number(minutes || 0);
@@ -326,6 +457,7 @@ function formatPrintTime(total) {
     return [h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ");
 }
 
+// "40 g + 10 g (50 g no total)" ou "45 g"
 function formatFilamentParts(parts) {
     if (!Array.isArray(parts) || !parts.length) return "";
     if (parts.length === 1) return `${parts[0]} g`;
@@ -889,6 +1021,7 @@ function renderProducts(produtos) {
                         <p class="product-description">${escapeHtml(produto.desc || "Sem descrição.")}</p>
 
                         <div class="product-specs">
+                            ${hasVariations(produto) ? `<span class="spec-chip"><i data-lucide="layers"></i>${produto.variations.map((v) => escapeHtml(v.name)).join(" · ")}</span>` : ""}
                             ${produto.size ? `<span class="spec-chip"><i data-lucide="ruler"></i>${escapeHtml(produto.size)}</span>` : ""}
                             ${produto.material ? `<span class="spec-chip"><i data-lucide="box"></i>${escapeHtml(produto.material)}</span>` : ""}
                             ${/^https?:\/\//i.test(produto.makerworld_url || "") ? `<a class="spec-chip" href="${escapeHtml(produto.makerworld_url).replace(/"/g, "&quot;")}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i>MakerWorld</a>` : ""}
@@ -935,11 +1068,12 @@ function showcaseBadgesHtml(produto) {
 
 // Preço do card: com promoção valendo, o normal aparece riscado
 function priceHtml(produto) {
-    if (!produto.on_sale) return `<span class="product-price">${formatPrice(produto.price)}</span>`;
+    const from = hasVariations(produto) ? '<small class="product-price-from">A partir de</small> ' : "";
+    if (!produto.on_sale) return `<span class="product-price">${from}${formatPrice(produto.price)}</span>`;
     const until = produto.sale_ends ? ` até ${produto.sale_ends.split("-").reverse().join("/")}` : "";
     return `
         <span class="product-price-sale">
-            <s>${formatPrice(produto.price)}</s>
+            ${from}<s>${formatPrice(produto.price)}</s>
             <span class="product-price">${formatPrice(produto.sale_price)}</span>
         </span>
         <small class="product-sale-label">${escapeHtml(produto.sale_label || "Oferta")}${until}</small>`;
@@ -1062,6 +1196,8 @@ function initProductForm() {
         event.preventDefault();
 
         const imageFile = document.querySelector("#product-image").files[0];
+        const { variations, error: variationsError } = newVariations.get();
+        if (variationsError) return alert(variationsError);
         const { parts, error: partsError } = newFilamentParts.get();
         if (partsError) return alert(partsError);
         const printTime = readPrintTime("product");
@@ -1084,6 +1220,8 @@ function initProductForm() {
         formData.append("filament_parts", parts);
         formData.append("print_minutes", printTime.value);
 
+        formData.append("variations", variations);
+
         if (imageFile) formData.append("image", imageFile);
 
         try {
@@ -1101,6 +1239,7 @@ function initProductForm() {
             productForm.reset();
             hideNewCategoryRow(document.getElementById("product-tags-new"));
             newTagPicker.set([]);
+            newVariations.reset();
             newShowcase.reset();
             newColorsField.reset();
             newFilamentParts.reset();
@@ -1152,6 +1291,7 @@ function initActionModals() {
         profit.value = produto.profit ?? "";
         hideNewCategoryRow(document.getElementById("edit-tags-new"));
         editTagPicker.set(productTags(produto));
+        editVariations.set(produto.variations);
         editShowcase.set(produto);
         size.value = produto.size ?? "";
         material.value = produto.material ?? "";
@@ -1173,12 +1313,25 @@ function initActionModals() {
 
         setText("product-detail-category", productTags(produto).join(" · "));
         setText("product-detail-title", produto.name || "");
-        setText("product-detail-price", produto.on_sale
+        setText("product-detail-price", (hasVariations(produto) ? "A partir de " : "") + (produto.on_sale
             ? `${formatPrice(produto.sale_price)} (de ${formatPrice(produto.price)})`
-            : formatPrice(produto.price));
+            : formatPrice(produto.price)));
         setText("product-detail-profit", produto.profit == null ? "Não informado (a venda conta inteira)" : formatPrice(produto.profit));
         setText("product-detail-size", produto.size || "Não informado");
         setText("product-detail-material", produto.material || "Não informado");
+
+        document.getElementById("product-detail-variations-group").hidden = !hasVariations(produto);
+        document.getElementById("product-detail-variations").innerHTML = (produto.variations || []).map((v) => {
+            const details = [
+                v.profit == null ? "" : `lucro ${formatPrice(v.profit)}`,
+                formatFilamentParts(v.filament_parts),
+                formatPrintTime(v.print_minutes),
+            ].filter(Boolean).join(" · ");
+            return `<li><strong>${escapeHtml(v.name)}</strong> ${formatPrice(variationPrice(v))}${details ? ` <small>${details}</small>` : ""}</li>`;
+        }).join("");
+        ["product-detail-profit", "product-detail-filaments", "product-detail-print-time"].forEach((id) => {
+            document.getElementById(id).closest(".order-detail-item").hidden = hasVariations(produto);
+        });
 
         const description = document.getElementById("product-detail-description");
         description.textContent = produto.desc || "Sem descrição.";
@@ -1252,6 +1405,8 @@ function initActionModals() {
         const id = editModal.dataset.productId;
         if (!id) return;
 
+        const { variations, error: variationsError } = editVariations.get();
+        if (variationsError) return alert(variationsError);
         const { parts, error: partsError } = editFilamentParts.get();
         if (partsError) return alert(partsError);
         const printTime = readPrintTime("edit");
@@ -1274,6 +1429,8 @@ function initActionModals() {
         formData.append("colors", JSON.stringify(editColorsField.get()));
         formData.append("filament_parts", parts);
         formData.append("print_minutes", printTime.value);
+
+        formData.append("variations", variations);
 
         if (imageInput.files[0]) formData.append("image", imageInput.files[0]);
 
@@ -1357,6 +1514,9 @@ function initProductsPage() {
         list: document.getElementById("edit-filament-parts"),
         addBtn: document.getElementById("edit-filament-add"),
     });
+
+    newVariations = createVariationsField("product");
+    editVariations = createVariationsField("edit");
 
     tagPickers = [];
     newTagPicker = createTagPicker(document.getElementById("product-tags"));

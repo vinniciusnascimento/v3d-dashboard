@@ -1,6 +1,7 @@
 import express from 'express';
 import db from './db.js';
 import { garantirTabelaItens } from './orders-core.js';
+import { garantirTabelaVariacoes } from './product-variations.js';
 
 const router = express.Router();
 
@@ -112,6 +113,7 @@ export function garantirTabelaFinanceiro() {
                 KEY idx_entry_items_entry (entry_id)
             ) DEFAULT CHARSET=utf8mb4`);
             await garantirTabelaItens();
+            await garantirTabelaVariacoes();
 
             // NULL preserva o valor calculado dos pagamentos gravados antes desta coluna.
             await garantirColuna('order_installment_payments', 'amount', 'DECIMAL(10, 2) NULL');
@@ -317,9 +319,12 @@ function descricaoDoPedido(pedido) {
 async function lucroDoPedido(conn, pedido) {
     const total = centavos(pedido.price);
     const [itens] = await conn.query(
-        `SELECT i.quantity, i.unit_price, p.price AS product_price, p.profit
+        `SELECT i.quantity, i.unit_price,
+                IF(v.id IS NULL, p.price, v.price) AS product_price,
+                IF(v.id IS NULL, p.profit, v.profit) AS profit
            FROM order_items i
       LEFT JOIN products p ON p.id = i.product_id
+      LEFT JOIN product_variations v ON v.id = i.variation_id
           WHERE i.order_id = ?`,
         [pedido.id]
     );

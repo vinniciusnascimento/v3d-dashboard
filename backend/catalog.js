@@ -1,5 +1,6 @@
 import express from 'express';
 import db from './db.js';
+import { garantirTabelaVariacoes, anexarVariacoes } from './product-variations.js';
 import { garantirEstruturaVitrine, anexarVitrine, validarCupom } from './promotions.js';
 
 const catalog = express.Router();
@@ -33,6 +34,7 @@ catalog.get('/produtos', async (req, res, next) => {
     if (!allowStoreOrigin(req, res)) return next();
 
     await garantirEstruturaVitrine();
+    await garantirTabelaVariacoes();
     // Inativos não aparecem no site. Destaques vêm primeiro.
     const [products] = await db.execute(`
         SELECT p.id, p.name, p.category, p.\`desc\`,
@@ -46,6 +48,7 @@ catalog.get('/produtos', async (req, res, next) => {
         WHERE p.active = 1
         ORDER BY p.featured DESC, p.id DESC
     `);
+    await anexarVariacoes(products);
     await anexarVitrine(products);
     for (const product of products) {
         // O site não precisa dos dados internos da oferta, só do preço final
@@ -54,6 +57,8 @@ catalog.get('/produtos', async (req, res, next) => {
         delete product.promo_end;
         delete product.tag_ids;
         delete product.active;
+        // Lucro, filamento e tempo são internos
+        product.variations = product.variations.map(({ id, name, price, sale_price }) => ({ id, name, price, sale_price }));
     }
     res.json(products);
 });

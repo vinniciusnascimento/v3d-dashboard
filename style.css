@@ -6102,3 +6102,78 @@ button.order-flag:disabled { opacity: 0.6; cursor: wait; }
 .print-time-field input {
   width: 90px;
 }
+
+/* Variações no cadastro do produto */
+.variations {
+  display: grid;
+  gap: 10px;
+}
+
+.variation {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.variation-name { grid-column: 1 / 4; }
+.variation-remove { justify-self: end; }
+
+.variation label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.variation input {
+  width: 100%;
+  min-width: 0;
+}
+
+.variation-time {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.order-detail-item[hidden] { display: none; }
+.form-group input[readonly] { opacity: 0.7; }
+
+.product-price-from {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.variation-summary {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+}
+
+.variation-summary small { color: var(--text-muted); }
+
+/* Escolha da variação no pedido */
+.order-variation { margin-top: 10px; }
+
+.item-variation {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+}
+
+@media (max-width: 600px) {
+  .variation { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .variation-name { grid-column: 1; }
+}
