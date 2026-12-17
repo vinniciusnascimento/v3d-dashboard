@@ -26,6 +26,8 @@ const BUDGET_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 const BUDGET_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const BUDGET_THUMBS_ON_CARD = 4;
 
+const BUDGET_MAX_ITEMS = 100;
+
 let allBudgets = [];
 let budgetsRequestId = 0;
 let budgetFilter = "pendente";
@@ -82,6 +84,17 @@ function budgetDueInfo(budget) {
 
 function budgetPrice(budget) {
     return budget.price == null || budget.price === "" ? null : Number(budget.price);
+}
+
+// Primeira linha do texto livre dos orçamentos antigos (sem lista de produtos)
+function budgetRequestTitle(budget) {
+    return String(budget.request || "").split(/\r?\n/).map((line) => line.trim()).find(Boolean) || "";
+}
+
+// Soma em centavos; null enquanto algum produto estiver sem valor
+function budgetItemsTotal(items) {
+    if (!items.length || items.some((item) => item.unit_price === null)) return null;
+    return items.reduce((sum, item) => sum + Math.round(item.unit_price * 100) * item.quantity, 0) / 100;
 }
 
 // Link de WhatsApp quando o contato parece um telefone brasileiro
@@ -156,6 +169,17 @@ function budgetThumbsHtml(budget) {
     }).join("")}</div>`;
 }
 
+function budgetItemsHtml(budget) {
+    if (!budget.items?.length) {
+        return budget.request ? `<p class="budget-request">${escapeHtml(budget.request)}</p>` : "";
+    }
+    return `<ul class="budget-card-items">${budget.items.map((item) => `
+        <li>
+            <span class="budget-card-item-name">${item.quantity}x ${escapeHtml(item.name)}</span>
+            <span>${item.unit_price == null ? "A definir" : `${formatPrice(item.unit_price)} un.`}</span>
+        </li>`).join("")}</ul>`;
+}
+
 function createBudgetCard(budget, isNew = false) {
     const status = BUDGET_STATUSES[budget.status] || BUDGET_STATUSES.pendente;
     const due = budgetDueInfo(budget);
@@ -191,7 +215,7 @@ function createBudgetCard(budget, isNew = false) {
                 : `<span>${escapeHtml(budget.contact)}</span>`}
             </p>` : ""}
 
-            ${budget.request ? `<p class="budget-request">${escapeHtml(budget.request)}</p>` : ""}
+            ${budgetItemsHtml(budget)}
 
             ${budgetThumbsHtml(budget)}
 
@@ -228,6 +252,7 @@ function matchesBudgetSearch(budget, term) {
     if (!term) return true;
     const haystack = [
         budget.customer, budget.contact, budget.request, budget.notes,
+        ...(budget.items || []).map((item) => item.name),
         formatBudgetNumber(budget.number), String(budget.number),
     ].join(" ").toLowerCase();
     return haystack.includes(term);
@@ -312,19 +337,18 @@ async function loadBudgets(showLoading = false) {
 /* ---------- PDF ---------- */
 
 async function exportBudgetPDF(budget) {
-    const request = String(budget.request || "").trim();
-    const firstLine = request.split(/\r?\n/).map((line) => line.trim()).find(Boolean);
+    const hasItems = budget.items?.length > 0;
     const status = BUDGET_STATUSES[budget.status]?.label || "A fazer";
 
-    // Sem lista de produtos: uma linha com o pedido do cliente e o valor combinado.
-    // A descrição completa vai em "Observações".
+    // Orçamentos antigos, sem lista de produtos: uma linha com o pedido do cliente e o
+    // valor combinado; a descrição completa vai em "Observações".
     return exportOrderQuotePDF(
         {
             ...budget,
             created_at: null, // data de emissão = hoje
             status: null,
-            items: [{ name: firstLine || `Orçamento ${formatBudgetNumber(budget.number)}`, quantity: 1, unit_price: budgetPrice(budget) }],
-            notes: [request, budget.notes].filter(Boolean).join(" — "),
+            items: hasItems ? budget.items : [{ name: budgetRequestTitle(budget) || `Orçamento ${formatBudgetNumber(budget.number)}`, quantity: 1, unit_price: budgetPrice(budget) }],
+            notes: hasItems ? budget.notes : [budget.request, budget.notes].filter(Boolean).join(" — "),
         },
         {
             numberLabel: `Orçamento ${formatBudgetNumber(budget.number)}`,
@@ -334,6 +358,79 @@ async function exportBudgetPDF(budget) {
             filePrefix: "orcamento-v3d",
         }
     );
+}
+
+/* ---------- Produtos (formulário) ---------- */
+
+function createBudgetItemsField({ list, addButton, total }) {
+    const rows = () => [...list.querySelectorAll(".budget-item-row")];
+
+    const readRow = (row) => {
+        const price = row.querySelector(".budget-item-price").value;
+        return {
+            name: row.querySelector(".budget-item-name").value.trim(),
+            unit_price: price === "" ? null : Number(price),
+            quantity: Number(row.querySelector(".budget-item-qty").value) || 0,
+        };
+    };
+
+    function update() {
+        const all = rows();
+        all.forEach((row) => {
+            const subtotal = budgetItemsTotal([readRow(row)]);
+            row.querySelector(".budget-item-subtotal").textContent = subtotal === null ? "A definir" : formatPrice(subtotal);
+            row.querySelector(".budget-item-remove").disabled = all.length === 1; // sempre sobra uma linha
+        });
+        const sum = budgetItemsTotal(all.map(readRow));
+        total.value = sum === null ? "" : formatPrice(sum);
+        addButton.disabled = all.length >= BUDGET_MAX_ITEMS;
+    }
+
+    function addRow(item = {}) {
+        const row = document.createElement("div");
+        row.className = "budget-item-row";
+        row.innerHTML = `
+            <label class="budget-item-product">Produto
+                <input type="text" class="budget-item-name" maxlength="120" required placeholder="Ex: Chaveiro com logo">
+            </label>
+            <label>Valor unit. (R$)
+                <input type="number" class="budget-item-price" min="0" max="99999999" step="0.01" placeholder="A definir">
+            </label>
+            <label>Quantidade
+                <input type="number" class="budget-item-qty" min="1" max="100000" step="1" required>
+            </label>
+            <span class="budget-item-subtotal"></span>
+            <button type="button" class="order-item-remove budget-item-remove" aria-label="Remover produto" title="Remover produto"><i data-lucide="trash-2"></i></button>`;
+        row.querySelector(".budget-item-name").value = item.name ?? "";
+        row.querySelector(".budget-item-price").value = item.unit_price == null ? "" : Number(item.unit_price).toFixed(2);
+        row.querySelector(".budget-item-qty").value = item.quantity ?? 1;
+        list.appendChild(row);
+        return row;
+    }
+
+    list.addEventListener("input", update);
+    list.addEventListener("click", (event) => {
+        const button = event.target.closest(".budget-item-remove");
+        if (!button) return;
+        button.closest(".budget-item-row").remove();
+        update();
+    });
+    addButton.addEventListener("click", () => {
+        const row = addRow();
+        update();
+        lucide.createIcons();
+        row.querySelector(".budget-item-name").focus();
+    });
+
+    return {
+        reset(items = []) {
+            list.innerHTML = "";
+            (items.length ? items : [{}]).forEach(addRow);
+            update();
+            lucide.createIcons();
+        },
+        read: () => rows().map(readRow),
+    };
 }
 
 /* ---------- Imagens de referência (formulário) ---------- */
@@ -533,6 +630,11 @@ function initBudgetModals() {
         area: field("budget-upload-area"),
         thumbs: field("budget-thumbs"),
     });
+    const itemsField = createBudgetItemsField({
+        list: field("budget-items"),
+        addButton: field("budget-add-item"),
+        total: field("budget-price"),
+    });
     const lightbox = createBudgetLightbox();
     const modals = [modal, convertModal, deleteModal, lightbox.element];
     let editingId = null;
@@ -561,18 +663,24 @@ function initBudgetModals() {
         form.reset();
         imagesField.reset(budget);
 
+        // Orçamento antigo: começa com um produto feito do texto, que continua visível para consulta.
+        const oldTitle = budget && !budget.items?.length ? budgetRequestTitle(budget) : "";
+        itemsField.reset(oldTitle
+            ? [{ name: oldTitle.slice(0, 120), quantity: 1, unit_price: budgetPrice(budget) }]
+            : budget?.items);
+        field("budget-old-request").hidden = !budget?.request;
+        field("budget-old-request-text").textContent = budget?.request || "";
+
         field("budget-modal-title").textContent = budget
             ? `Editar ${formatBudgetNumber(budget.number)}`
             : "Novo orçamento";
         field("budget-modal-subtitle").textContent = budget
-            ? "Atualize os dados e o valor do orçamento."
-            : "Registre o pedido do cliente; o valor pode ser definido depois.";
+            ? "Atualize os dados e os produtos do orçamento."
+            : "Adicione os produtos; os valores podem ser definidos depois.";
 
         if (budget) {
             field("budget-customer").value = budget.customer || "";
             field("budget-contact").value = budget.contact || "";
-            field("budget-request").value = budget.request || "";
-            field("budget-price").value = budgetPrice(budget) == null ? "" : budgetPrice(budget).toFixed(2);
             field("budget-due").value = budget.due_date || "";
             field("budget-notes").value = budget.notes || "";
             payment.value = budget.payment_method || "";
@@ -588,25 +696,19 @@ function initBudgetModals() {
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
         const submit = field("budget-submit");
-        const priceValue = field("budget-price").value;
 
         const body = {
             customer: field("budget-customer").value.trim(),
             contact: field("budget-contact").value.trim(),
-            request: field("budget-request").value.trim(),
-            price: priceValue === "" ? null : Number(priceValue).toFixed(2),
+            items: itemsField.read(),
             due_date: field("budget-due").value || null,
             notes: field("budget-notes").value.trim(),
             payment_method: payment.value || null,
             installments: usesInstallments(payment.value) ? Number(installments.value) || null : null,
         };
 
-        if (!body.request) {
-            alert("Descreva o que o cliente pediu.");
-            return;
-        }
-        if (body.price !== null && !(Number(body.price) >= 0)) {
-            alert("Informe um valor válido.");
+        if (body.items.some((item) => !item.name)) {
+            alert("Informe o nome de todos os produtos.");
             return;
         }
 
@@ -675,7 +777,7 @@ function initBudgetModals() {
             case "send":
                 if (budgetPrice(budget) == null && !await v3dConfirm({
                     title: "Orçamento sem valor",
-                    message: "Este orçamento ainda não tem valor. Marcar como enviado mesmo assim?",
+                    message: "Este orçamento ainda não tem valor total. Marcar como enviado mesmo assim?",
                     confirmText: "Marcar como enviado",
                     icon: "send",
                 })) return;

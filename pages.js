@@ -1270,7 +1270,7 @@ function budgetsPage() {
 
         <div class="search-box">
             <i data-lucide="search"></i>
-            <input type="search" id="search-budgets" aria-label="Buscar orçamentos" placeholder="Buscar por cliente, pedido ou número (ex: ORC-004)...">
+            <input type="search" id="search-budgets" aria-label="Buscar orçamentos" placeholder="Buscar por cliente, produto ou número (ex: ORC-004)...">
         </div>
     </div>
 
@@ -1284,7 +1284,7 @@ function budgetsPage() {
         <div class="modal-header">
             <div>
                 <h2 id="budget-modal-title">Novo orçamento</h2>
-                <p id="budget-modal-subtitle">Registre o pedido do cliente; o valor pode ser definido depois.</p>
+                <p id="budget-modal-subtitle">Adicione os produtos; os valores podem ser definidos depois.</p>
             </div>
             <button type="button" class="icon-button" data-close-modal aria-label="Fechar">
                 <i data-lucide="x"></i>
@@ -1306,10 +1306,17 @@ function budgetsPage() {
                     </div>
                 </div>
 
-                <div class="form-group">
-                    <label for="budget-request">O que o cliente pediu *</label>
-                    <textarea id="budget-request" rows="4" maxlength="2000" required
-                        placeholder="Ex: 20 chaveiros com logo da empresa, cores azul e branco, entrega em dezembro"></textarea>
+                <div class="form-group" role="group" aria-labelledby="budget-items-title">
+                    <span class="budget-items-title" id="budget-items-title">Produtos *</span>
+                    <div class="budget-old-request" id="budget-old-request" hidden>
+                        <strong>Pedido original do cliente</strong>
+                        <p id="budget-old-request-text"></p>
+                    </div>
+                    <div class="budget-items" id="budget-items"></div>
+                    <button type="button" class="btn-cancel budget-add-item" id="budget-add-item">
+                        <i data-lucide="plus"></i>
+                        Adicionar produto
+                    </button>
                 </div>
 
                 <div class="form-group">
@@ -1325,8 +1332,8 @@ function budgetsPage() {
 
                 <div class="form-grid">
                     <div class="form-group">
-                        <label for="budget-price">Valor do orçamento (R$)</label>
-                        <input type="number" id="budget-price" min="0" step="0.01" placeholder="A definir">
+                        <label for="budget-price">Valor total do orçamento</label>
+                        <input type="text" id="budget-price" placeholder="A definir" readonly>
                     </div>
 
                     <div class="form-group">

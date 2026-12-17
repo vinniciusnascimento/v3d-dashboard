@@ -10,7 +10,9 @@ import {
 import {
     garantirTabelaItens,
     inserirPedido,
-    liberarNumeroPedido
+    liberarNumeroPedido,
+    resumoItens,
+    validarItens
 } from './orders-core.js';
 
 /* ============================================================
@@ -62,6 +64,17 @@ export function garantirTabelasOrcamento() {
                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 INDEX idx_budget_images_budget (budget_id)
             ) DEFAULT CHARSET = utf8mb4`);
+
+            // Produtos do orçamento. Orçamentos antigos não têm itens: só o texto em budgets.request.
+            // (budget_items é a tabela de uma versão antiga, com dados defasados: não reutilizar.)
+            await db.query(`CREATE TABLE IF NOT EXISTS budget_products (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                budget_id INT NOT NULL,
+                product_name VARCHAR(120) NOT NULL,
+                quantity INT NOT NULL,
+                unit_price DECIMAL(12, 2) NULL,
+                INDEX idx_budget_products_budget (budget_id)
+            ) DEFAULT CHARSET = utf8mb4`);
         })().catch((erro) => {
             tabelasProntas = null; // tenta de novo na próxima requisição
             throw erro;
@@ -84,22 +97,21 @@ function validarOrcamento(body = {}) {
     if (!customer || customer.length > 120) return { erro: 'Informe o nome do cliente (até 120 caracteres)' };
 
     const contact = textoOpcional(body.contact, 120);
-    const request = textoOpcional(body.request, 2000);
     const notes = textoOpcional(body.notes, 500);
-    if (contact === undefined || request === undefined || notes === undefined) {
+    if (contact === undefined || notes === undefined) {
         return { erro: 'Algum campo de texto passou do tamanho permitido' };
     }
 
-    if (!request) return { erro: 'Descreva o que o cliente pediu' };
+    if (!Array.isArray(body.items) || !body.items.length) return { erro: 'Adicione pelo menos um produto' };
+    const itens = body.items.every((item) => item && typeof item === 'object') ? validarItens(body) : null;
+    if (!itens) return { erro: 'Confira o nome, o valor unitário e a quantidade dos produtos' };
+    const items = itens.map(({ name, quantity, unit_price }) => ({
+        name, quantity, unit_price: unit_price === null ? null : Math.round(unit_price * 100) / 100
+    }));
 
-    // Valor é opcional enquanto o orçamento está sendo montado.
-    let price = null;
-    if (body.price !== undefined && body.price !== null && body.price !== '') {
-        const formatoValido = ['number', 'string'].includes(typeof body.price)
-            && /^\d{1,8}(?:\.\d{1,2})?$/.test(String(body.price));
-        if (!formatoValido) return { erro: 'Informe um valor válido, com até duas casas decimais' };
-        price = Number(body.price);
-    }
+    // O total é sempre a soma dos produtos; fica em aberto enquanto faltar algum valor.
+    const { price } = resumoItens(items);
+    if (price !== null && price > 9999999999) return { erro: 'O valor total do orçamento é alto demais' };
 
     const dueDate = body.due_date ? String(body.due_date).slice(0, 10) : null;
     if (dueDate && !dataValida(dueDate)) return { erro: 'Prazo para envio inválido' };
@@ -110,12 +122,30 @@ function validarOrcamento(body = {}) {
 
     return {
         dados: {
-            customer, contact, request, notes, dueDate, pagamento, parcelas, price
+            customer, contact, items, notes, dueDate, pagamento, parcelas, price
         }
     };
 }
 
 /* ---------- Persistência ---------- */
+
+async function gravarItensOrcamento(conn, budgetId, items) {
+    await conn.query('DELETE FROM budget_products WHERE budget_id = ?', [budgetId]);
+    await conn.query('INSERT INTO budget_products (budget_id, product_name, quantity, unit_price) VALUES ?',
+        [items.map((item) => [budgetId, item.name, item.quantity, item.unit_price])]);
+}
+
+async function buscarItens(conn, budgetIds) {
+    const [rows] = await conn.query(
+        `SELECT budget_id, product_name AS name, quantity, unit_price
+           FROM budget_products WHERE budget_id IN (?) ORDER BY id`, [budgetIds]
+    );
+    const porOrcamento = new Map(budgetIds.map((id) => [id, []]));
+    for (const { budget_id, name, quantity, unit_price } of rows) {
+        porOrcamento.get(budget_id).push({ name, quantity, unit_price: unit_price == null ? null : Number(unit_price) });
+    }
+    return porOrcamento;
+}
 
 const upload = multer({
     storage: multer.memoryStorage(),
@@ -159,7 +189,11 @@ async function listarOrcamentos(conn, where = '', params = []) {
         if (!porOrcamento.has(img.budget_id)) porOrcamento.set(img.budget_id, []);
         porOrcamento.get(img.budget_id).push(img.id);
     }
-    for (const budget of budgets) budget.images = porOrcamento.get(budget.id) || [];
+    const itens = await buscarItens(conn, ids);
+    for (const budget of budgets) {
+        budget.images = porOrcamento.get(budget.id) || [];
+        budget.items = itens.get(budget.id);
+    }
     return budgets;
 }
 
@@ -199,10 +233,11 @@ router.post('/', async (req, res) => {
         await conn.query('SELECT GET_LOCK(?, 10) AS acquired', ['v3d_budget_number']);
         const [[{ nextNumber }]] = await conn.query('SELECT COALESCE(MAX(number), 0) + 1 AS nextNumber FROM budgets');
         const [result] = await conn.query(`INSERT INTO budgets
-            (number, customer, contact, request, status, due_date, price, payment_method, installments, notes)
-            VALUES (?, ?, ?, ?, 'pendente', ?, ?, ?, ?, ?)`,
-            [nextNumber, dados.customer, dados.contact, dados.request, dados.dueDate,
+            (number, customer, contact, status, due_date, price, payment_method, installments, notes)
+            VALUES (?, ?, ?, 'pendente', ?, ?, ?, ?, ?)`,
+            [nextNumber, dados.customer, dados.contact, dados.dueDate,
              dados.price, dados.pagamento, dados.parcelas, dados.notes]);
+        await gravarItensOrcamento(conn, result.insertId, dados.items);
         await conn.commit();
         res.status(201).json(await buscarOrcamento(db, result.insertId));
     } catch (e) {
@@ -237,11 +272,12 @@ router.put('/:id', async (req, res) => {
         }
 
         await conn.query(`UPDATE budgets
-               SET customer = ?, contact = ?, request = ?, due_date = ?, price = ?,
+               SET customer = ?, contact = ?, due_date = ?, price = ?,
                    payment_method = ?, installments = ?, notes = ?
              WHERE id = ?`,
-            [dados.customer, dados.contact, dados.request, dados.dueDate, dados.price,
+            [dados.customer, dados.contact, dados.dueDate, dados.price,
              dados.pagamento, dados.parcelas, dados.notes, atual.id]);
+        await gravarItensOrcamento(conn, atual.id, dados.items);
         await conn.commit();
         res.json(await buscarOrcamento(db, atual.id));
     } catch (e) {
@@ -301,11 +337,12 @@ router.post('/:id/convert', async (req, res) => {
             return res.status(409).json({ erro: 'Este orçamento já virou pedido' });
         }
 
-        // O orçamento não tem lista de produtos: o pedido nasce com um item único
-        // (a primeira linha do que o cliente pediu) e o valor combinado.
+        // O pedido nasce com os produtos do orçamento. Orçamentos antigos, sem lista de
+        // produtos, viram um item único (a primeira linha do texto) com o valor combinado.
         const codigo = `ORC-${String(atual.number).padStart(3, '0')}`;
         const primeiraLinha = String(atual.request || '').split(/\r?\n/).map((l) => l.trim()).find(Boolean);
-        const items = [{
+        const itens = (await buscarItens(conn, [atual.id])).get(atual.id);
+        const items = itens.length ? itens.map((item) => ({ ...item, product_id: null })) : [{
             product_id: null,
             name: (primeiraLinha || `Orçamento ${codigo}`).slice(0, 120),
             quantity: 1,
@@ -318,7 +355,7 @@ router.post('/:id/convert', async (req, res) => {
             customer: atual.customer,
             items,
             deadline,
-            notes: `${codigo}: ${notas}`.slice(0, 500),
+            notes: (notas ? `${codigo}: ${notas}` : codigo).slice(0, 500),
             pagamento: atual.payment_method,
             parcelas: atual.installments
         });
@@ -351,6 +388,7 @@ router.delete('/:id', async (req, res) => {
             return res.status(404).json({ erro: 'Orçamento não encontrado' });
         }
         await conn.query('DELETE FROM budget_images WHERE budget_id = ?', [req.params.id]);
+        await conn.query('DELETE FROM budget_products WHERE budget_id = ?', [req.params.id]);
         await conn.commit();
         res.json({ message: 'Orçamento excluído' });
     } catch (e) {
