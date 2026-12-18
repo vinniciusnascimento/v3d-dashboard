@@ -1335,100 +1335,6 @@ a.spec-chip:hover {
   border-color: currentColor;
 }
 
-.product-colors {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 12px;
-  padding-bottom: 14px;
-}
-
-.color-dot {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 2px solid var(--surface);
-  box-shadow: 0 0 0 1px var(--border);
-}
-
-.color-label {
-  padding: 3px 9px;
-  border-radius: 6px;
-  background: var(--background);
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
-/* Cores disponíveis (modal) */
-.color-input-row {
-  display: flex;
-  gap: 8px;
-}
-
-.form-group .color-input-row input[type="color"] {
-  width: 46px;
-  height: 46px;
-  padding: 4px;
-  flex-shrink: 0;
-  cursor: pointer;
-}
-
-.color-input-row .btn-cancel {
-  white-space: nowrap;
-}
-
-.selected-colors {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.selected-colors:empty {
-  display: none;
-}
-
-.color-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 6px 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--background);
-  color: var(--text);
-  font-size: 12px;
-}
-
-.color-chip .color-dot {
-  width: 14px;
-  height: 14px;
-}
-
-.color-chip button {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.color-chip button:hover {
-  background: var(--border);
-  color: var(--text);
-}
-
-.color-chip button svg {
-  width: 12px;
-  height: 12px;
-}
-
 /* Modal de confirmação */
 .confirm-modal {
   max-width: 440px;
@@ -2573,20 +2479,6 @@ a.spec-chip:hover {
   .form-grid,
   .order-detail-grid {
     grid-template-columns: 1fr;
-  }
-
-  /* Campo de cores: seletor + texto na 1ª linha, botão embaixo */
-  .color-input-row {
-    flex-wrap: wrap;
-  }
-
-  .color-input-row input[type="text"] {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .color-input-row .btn-cancel {
-    width: 100%;
   }
 
   .upload-area {

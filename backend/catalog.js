@@ -38,7 +38,7 @@ catalog.get('/produtos', async (req, res, next) => {
     // Inativos não aparecem no site. Destaques vêm primeiro.
     const [products] = await db.execute(`
         SELECT p.id, p.name, p.category, p.\`desc\`,
-               p.size, p.material, p.colors, p.price,
+               p.size, p.material, p.price,
                p.featured, p.is_new, p.sold_out,
                p.promo_price, p.promo_start, p.promo_end,
                (pi.product_id IS NOT NULL) AS has_image,

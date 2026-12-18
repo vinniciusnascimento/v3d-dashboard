@@ -95,8 +95,6 @@ const IMAGES_PATH = "assets/products/";
 let productsList = null;   // recriado a cada vez que a página de produtos é exibida
 let allProducts = [];
 let productsRequestId = 0;
-let newColorsField = null; // chips de cores do cadastro
-let editColorsField = null; // chips de cores da edição
 let newFilamentParts = null; // filamento por unidade (cadastro)
 let editFilamentParts = null; // filamento por unidade (edição)
 let newVariations = null, editVariations = null;     // variações (cadastro / edição)
@@ -118,27 +116,6 @@ function makerworldLinkHtml(url, label = "Abrir no MakerWorld") {
         `<i data-lucide="external-link"></i>${escapeHtml(label)}</a>`;
 }
 
-// colors vem como JSON: pode chegar como array ou como string
-function parseColors(value) {
-    if (!value) return [];
-    if (Array.isArray(value)) return value;
-    try {
-        const parsed = JSON.parse(value);
-        return Array.isArray(parsed) ? parsed : [];
-    } catch {
-        return [];
-    }
-}
-
-// Se for uma cor CSS válida (#16A34A, red...), mostra a bolinha.
-// Senão (ex: "Vermelho"), mostra como etiqueta de texto.
-function renderColor(cor) {
-    const nome = escapeHtml(String(cor));
-    return CSS.supports("color", cor)
-        ? `<span class="color-dot" style="background:${nome}" title="${nome}"></span>`
-        : `<span class="color-label">${nome}</span>`;
-}
-
 function formatPrice(value) {
     if (value === null || value === undefined || value === "") return "Sob consulta";
 
@@ -146,82 +123,6 @@ function formatPrice(value) {
         style: "currency",
         currency: "BRL"
     });
-}
-
-/* ============================================================
-   Campo de cores (usado no cadastro e na edição)
-   ============================================================ */
-function createColorsField({ picker, input, addBtn, list }) {
-    let colors = [];
-
-    function render() {
-        list.innerHTML = colors.map((cor, i) => `
-            <span class="color-chip">
-                ${CSS.supports("color", cor)
-                ? `<span class="color-dot" style="background:${escapeHtml(cor)}"></span>`
-                : ""}
-                ${escapeHtml(cor)}
-                <button type="button" data-index="${i}" aria-label="Remover ${escapeHtml(cor)}">
-                    <i data-lucide="x"></i>
-                </button>
-            </span>
-        `).join("");
-
-        lucide.createIcons();
-    }
-
-    function add(value) {
-        const cor = value.trim();
-        if (!cor) return;
-
-        const jaExiste = colors.some((c) => c.toLowerCase() === cor.toLowerCase());
-        if (!jaExiste) colors.push(cor);
-
-        input.value = "";
-        render();
-    }
-
-    // O seletor de cor preenche o campo com o código hex
-    picker.addEventListener("input", () => {
-        input.value = picker.value;
-    });
-
-    addBtn.addEventListener("click", () => add(input.value));
-
-    // Enter adiciona a cor sem enviar o formulário
-    input.addEventListener("keydown", (event) => {
-        if (event.key === "Enter") {
-            event.preventDefault();
-            add(input.value);
-        }
-    });
-
-    // Remover cor pelo "x" do chip
-    list.addEventListener("click", (event) => {
-        const btn = event.target.closest("button[data-index]");
-        if (!btn) return;
-
-        colors.splice(Number(btn.dataset.index), 1);
-        render();
-    });
-
-    return {
-        // inclui o que estiver digitado e ainda não foi adicionado
-        get() {
-            add(input.value);
-            return [...colors];
-        },
-        set(newColors) {
-            colors = [...newColors];
-            input.value = "";
-            render();
-        },
-        reset() {
-            colors = [];
-            input.value = "";
-            render();
-        },
-    };
 }
 
 /* ============================================================
@@ -1001,8 +902,6 @@ function renderProducts(produtos) {
         productsList.innerHTML = `<p class="products-empty">Nenhum produto encontrado.</p>`;
     } else {
         productsList.innerHTML = produtos.map((produto, index) => {
-            const cores = parseColors(produto.colors);
-
             return `
                 <article class="product-card${produto.active === false ? " is-inactive" : ""}" data-id="${produto.id}" style="--i:${Math.min(index, 12)}">
                     <div class="product-image">
@@ -1026,8 +925,6 @@ function renderProducts(produtos) {
                             ${produto.material ? `<span class="spec-chip"><i data-lucide="box"></i>${escapeHtml(produto.material)}</span>` : ""}
                             ${/^https?:\/\//i.test(produto.makerworld_url || "") ? `<a class="spec-chip" href="${escapeHtml(produto.makerworld_url).replace(/"/g, "&quot;")}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i>MakerWorld</a>` : ""}
                         </div>
-
-                        ${cores.length ? `<div class="product-colors">${cores.map(renderColor).join("")}</div>` : ""}
 
                         <div class="product-meta">
                             ${priceHtml(produto)}
@@ -1216,7 +1113,6 @@ function initProductForm() {
         formData.append("size", document.querySelector("#product-size").value.trim());
         formData.append("material", document.querySelector("#product-material").value.trim());
         formData.append("makerworld_url", document.querySelector("#product-makerworld").value.trim());
-        formData.append("colors", JSON.stringify(newColorsField.get()));
         formData.append("filament_parts", parts);
         formData.append("print_minutes", printTime.value);
 
@@ -1241,7 +1137,6 @@ function initProductForm() {
             newTagPicker.set([]);
             newVariations.reset();
             newShowcase.reset();
-            newColorsField.reset();
             newFilamentParts.reset();
             document.getElementById("image-preview").hidden = true;
             document.getElementById("product-modal").hidden = true;
@@ -1297,7 +1192,6 @@ function initActionModals() {
         material.value = produto.material ?? "";
         makerworld.value = produto.makerworld_url ?? "";
         imageInput.value = "";
-        editColorsField.set(parseColors(produto.colors));
         editFilamentParts.set(produto.filament_parts);
         setPrintTime("edit", produto.print_minutes);
 
@@ -1426,7 +1320,6 @@ function initActionModals() {
         formData.append("size", size.value.trim());
         formData.append("material", material.value.trim());
         formData.append("makerworld_url", makerworld.value.trim());
-        formData.append("colors", JSON.stringify(editColorsField.get()));
         formData.append("filament_parts", parts);
         formData.append("print_minutes", printTime.value);
 
@@ -1490,20 +1383,6 @@ function initActionModals() {
    ============================================================ */
 function initProductsPage() {
     productsList = document.querySelector("#products-list");
-
-    newColorsField = createColorsField({
-        picker: document.getElementById("color-picker"),
-        input: document.getElementById("color-input"),
-        addBtn: document.getElementById("add-color"),
-        list: document.getElementById("selected-colors"),
-    });
-
-    editColorsField = createColorsField({
-        picker: document.getElementById("edit-color-picker"),
-        input: document.getElementById("edit-color-input"),
-        addBtn: document.getElementById("edit-add-color"),
-        list: document.getElementById("edit-selected-colors"),
-    });
 
     newFilamentParts = createFilamentPartsField({
         list: document.getElementById("product-filament-parts"),

@@ -302,19 +302,6 @@ const productsTemplate = `
                     </div>
 
                     <div class="form-group">
-                        <label for="color-input">Cores disponíveis</label>
-
-                        <div class="color-input-row">
-                            <input type="color" id="color-picker" value="#16A34A" aria-label="Escolher cor">
-                            <input type="text" id="color-input"
-                                placeholder="Nome ou código (ex: Vermelho ou #FF0000)" maxlength="40">
-                            <button type="button" id="add-color" class="btn-cancel">Adicionar</button>
-                        </div>
-
-                        <div id="selected-colors" class="selected-colors"></div>
-                    </div>
-
-                    <div class="form-group">
                         <span class="form-label" id="product-filament-label">Filamento por unidade</span>
                         <div class="filament-parts" id="product-filament-parts" role="group" aria-labelledby="product-filament-label"></div>
                         <button type="button" class="btn-cancel filament-parts-add" id="product-filament-add">
@@ -417,19 +404,6 @@ const productsTemplate = `
                         <label for="edit-makerworld">Link do MakerWorld</label>
                         <input type="url" id="edit-makerworld"
                             placeholder="https://makerworld.com/pt/models/..." maxlength="500">
-                    </div>
-
-                    <div class="form-group">
-                        <label for="edit-color-input">Cores disponíveis</label>
-
-                        <div class="color-input-row">
-                            <input type="color" id="edit-color-picker" value="#16A34A" aria-label="Escolher cor">
-                            <input type="text" id="edit-color-input"
-                                placeholder="Nome ou código (ex: Vermelho ou #FF0000)" maxlength="40">
-                            <button type="button" id="edit-add-color" class="btn-cancel">Adicionar</button>
-                        </div>
-
-                        <div id="edit-selected-colors" class="selected-colors"></div>
                     </div>
 
                     <div class="form-group">

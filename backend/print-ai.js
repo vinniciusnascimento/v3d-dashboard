@@ -33,7 +33,7 @@ async function carregarPedidos() {
     if (!pedidos.length) return pedidos;
 
     const [itens] = await db.query(
-        `SELECT i.order_id, i.product_name, i.quantity, p.material, p.colors,
+        `SELECT i.order_id, i.product_name, i.quantity, p.material,
                 IF(v.id IS NULL, p.print_minutes, v.print_minutes) AS print_minutes,
                 IF(v.id IS NULL, p.filament_grams, NULL) AS filament_grams,
                 IF(v.id IS NULL, p.filament_parts, v.filament_parts) AS filament_parts
@@ -53,7 +53,6 @@ async function carregarPedidos() {
                 minutos_por_unidade: i.print_minutes ?? null,
                 gramas_por_unidade: gramas || null,
                 material: i.material || null,
-                cores_disponiveis_do_produto: i.colors || null,
             };
         });
     }
@@ -86,7 +85,7 @@ Critérios, em ordem de importância:
 3. Agrupe pedidos com o mesmo material/cor em sequência quando isso não atrasar nenhum prazo (menos troca de filamento).
 4. Entre pedidos parecidos, os rápidos antes dos longos, e depois a ordem atual (posicao_atual).
 Quando o tempo de impressão não vier (null), estime pelas gramas (cerca de 10 a 15 g por hora) ou pelo tipo de peça.
-Considere as observações do pedido (ex.: urgência pedida pelo cliente, cores escolhidas). "cores_disponiveis_do_produto" são as cores que o produto pode ter, não as do pedido.
+Considere as observações do pedido (ex.: urgência pedida pelo cliente, cores escolhidas).
 
 Responda SOMENTE com JSON neste formato, em português do Brasil:
 {"ordem":[{"id":<id do pedido>,"motivo":"<frase curta explicando a posição>"}],"resumo":"<1 ou 2 frases sobre a estratégia>"}

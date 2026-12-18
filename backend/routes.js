@@ -215,7 +215,7 @@ router.post("/produtos", receberImagem, async (req, res) => {
         const { list: variacoes, error: erroVariacoes } = lerVariacoes(req.body);
         if (erroVariacoes) return res.status(400).json({ erro: erroVariacoes });
         copiarMaisBarata(req.body, variacoes);
-        const { name, desc, category, price, size, material, colors } = req.body;
+        const { name, desc, category, price, size, material } = req.body;
         const file = req.file;
         const makerworldUrl = normalizarLinkMakerworld(req.body.makerworld_url);
         if (makerworldUrl === undefined) {
@@ -243,10 +243,10 @@ router.post("/produtos", receberImagem, async (req, res) => {
         await garantirEstruturaVitrine();
         await garantirTabelaVariacoes();
         const [result] = await db.query(
-            `INSERT INTO products (name, \`desc\`, category, price, profit, size, material, colors, makerworld_url,
+            `INSERT INTO products (name, \`desc\`, category, price, profit, size, material, makerworld_url,
                                    filament_grams, filament_parts, print_minutes, image)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [name, desc, categoria, price || null, lucro, size, material, colors, makerworldUrl,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [name, desc, categoria, price || null, lucro, size, material, makerworldUrl,
              filamento.total, filamento.json, tempo.minutes ?? null, file ? file.originalname : null]
         );
 
@@ -268,7 +268,7 @@ router.put('/produtos/:id', receberImagem, async (req, res) => {
         const { list: variacoes, error: erroVariacoes } = lerVariacoes(req.body);
         if (erroVariacoes) return res.status(400).json({ erro: erroVariacoes });
         copiarMaisBarata(req.body, variacoes);
-        const { name, desc, category, price, size, material, colors } = req.body;
+        const { name, desc, category, price, size, material } = req.body;
         const file = req.file;
         const image = file ? file.originalname : null;
         const makerworldUrl = normalizarLinkMakerworld(req.body.makerworld_url);
@@ -304,14 +304,14 @@ router.put('/produtos/:id', receberImagem, async (req, res) => {
             `UPDATE products
                 SET name = ?, \`desc\` = ?, category = COALESCE(?, category), price = ?,
                     profit = IF(?, ?, profit),
-                    size = ?, material = ?, colors = ?, makerworld_url = ?,
+                    size = ?, material = ?, makerworld_url = ?,
                     filament_grams = IF(?, ?, filament_grams),
                     filament_parts = IF(?, ?, filament_parts),
                     print_minutes = IF(?, ?, print_minutes),
                     image = COALESCE(?, image)
               WHERE id = ?`,
             [name, desc, categoria, price || null, temLucro, temLucro ? lucro : null,
-             size, material, colors, makerworldUrl,
+             size, material, makerworldUrl,
              temFilamento, filamento.total, temFilamento, filamento.json,
              !tempo.keep, tempo.minutes ?? null, image, id]
         );
