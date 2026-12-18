@@ -35,7 +35,7 @@ function overviewPage() {
     const monthName = overviewMonthName.format(today);
 
     const metrics = [
-        ["profit", `Lucro de ${monthName}`, "wallet", "Lucro das vendas do mês"],
+        ["profit", `Lucro de ${monthName}`, "wallet", "Vendas do mês menos as despesas"],
         ["open", "Pedidos em andamento", "clipboard-list", "Ainda não concluídos"],
         ["late", "Pedidos atrasados", "alarm-clock", "Com o prazo já vencido"],
     ];
@@ -102,7 +102,7 @@ function overviewPage() {
     <div class="overview-section-header">
         <div>
             <h2 id="overview-profit-title">Lucro dos últimos 6 meses</h2>
-            <p>Soma do lucro de cada venda no mês. Despesas não entram.</p>
+            <p>Lucro das vendas do mês menos as despesas.</p>
         </div>
     </div>
     <div data-overview="finance" aria-live="polite"></div>
@@ -184,7 +184,11 @@ function renderOverviewFinance(page, months, entries) {
     for (const entry of entries) {
         const month = byMonth.get(entry.entry_date.slice(0, 7));
         if (!month) continue;
-        if (entry.type !== "receita") continue;
+        if (entry.type === "despesa") {
+            // Despesas descontam do lucro do mês
+            month.profit -= Math.round(Number(entry.amount) * 100);
+            continue;
+        }
         // Lucro salvo da venda; lançamentos antigos ou avulsos contam pelo valor inteiro
         month.income += Math.round(Number(entry.amount) * 100);
         month.profit += Math.round(Number(entry.profit ?? entry.amount) * 100);
@@ -198,8 +202,8 @@ function renderOverviewFinance(page, months, entries) {
 
     const chart = page.querySelector('[data-overview="finance"]');
     chart.removeAttribute("aria-busy");
-    if (!entries.some((entry) => entry.type === "receita")) {
-        chart.innerHTML = '<p class="products-empty overview-empty">Nenhuma venda nos últimos seis meses.</p>';
+    if (!entries.length) {
+        chart.innerHTML = '<p class="products-empty overview-empty">Nenhuma venda ou despesa nos últimos seis meses.</p>';
         return;
     }
 

@@ -1004,7 +1004,7 @@ function financePage() {
             <span class="overview-stat-label">Lucro</span>
         </div>
         <strong class="overview-stat-value finance-money" id="finance-profit">R$ 0,00</strong>
-        <small class="overview-stat-caption">Lucro das vendas, sem descontar despesas</small>
+        <small class="overview-stat-caption">Lucro das vendas menos as despesas</small>
     </div>
 </section>
 

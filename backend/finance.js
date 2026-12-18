@@ -521,8 +521,8 @@ router.get('/', async (req, res) => {
         const somar = (tipo, campo = 'total') => Number(totais.find((t) => t.type === tipo)?.[campo] ?? 0);
         const receitas = arredondar(somar('receita'));
         const despesas = arredondar(somar('despesa'));
-        // Lucro = lucro de cada venda (receita sem lucro salvo conta inteira). Despesas não entram.
-        const lucro = arredondar(somar('receita', 'lucro'));
+        // Lucro = lucro de cada venda (receita sem lucro salvo conta inteira) menos as despesas.
+        const lucro = arredondar(somar('receita', 'lucro') - despesas);
 
         res.json({
             entries: rows.map((row) => ({
