@@ -47,6 +47,10 @@ function overviewPage() {
         <h1>${overviewGreeting()}</h1>
         <p class="overview-today">Hoje é ${overviewTodayLabel.format(today)}.</p>
     </div>
+    <button type="button" class="finance-eye-btn" id="finance-toggle-values" aria-pressed="false"
+        aria-label="Mostrar valores" title="Mostrar valores">
+        <i data-lucide="eye"></i>
+    </button>
 </header>
 
 <!-- Números principais -->
@@ -57,7 +61,7 @@ function overviewPage() {
             <span class="overview-stat-icon"><i data-lucide="${icon}"></i></span>
             <span class="overview-stat-label">${label}</span>
         </div>
-        <strong class="overview-stat-value" data-metric="${id}">${skeletonLine("skeleton-metric")}</strong>
+        <strong class="overview-stat-value${id === "profit" ? " finance-money" : ""}" data-metric="${id}">${skeletonLine("skeleton-metric")}</strong>
         <small class="overview-stat-caption" data-caption="${id}">${caption}</small>
     </div>`).join("")}
 </section>
@@ -106,6 +110,7 @@ function overviewPage() {
 </div>`;
 
     const page = content.querySelector(".overview");
+    initFinanceVisibilityToggle(); // finance.js: o lucro começa escondido
     page.querySelector("[data-open-orders]").addEventListener("click", () => ordersPage());
     page.querySelectorAll("[data-metric]").forEach((metric) => metric.setAttribute("aria-busy", "true"));
     showSkeleton(page.querySelector('[data-overview="finance"]'), overviewChartSkeleton());
@@ -214,7 +219,7 @@ function renderOverviewFinance(page, months, entries) {
                 const isCurrent = index === months.length - 1;
                 return `<div class="overview-col${isCurrent ? " is-current" : ""}" role="listitem" style="--i: ${index}"
                         aria-label="${overviewMonthLabel.format(date)}: lucro ${formatMoney(profit)}, vendas ${formatMoney(income / 100)}">
-                    <span class="overview-col-value${profit < 0 ? " is-loss" : ""}" aria-hidden="true">${formatOverviewCompact(profit)}</span>
+                    <span class="overview-col-value${profit < 0 ? " is-loss" : ""}" aria-hidden="true">${financeMaskHtml(formatOverviewCompact(profit))}</span>
                     <span class="overview-col-plot" aria-hidden="true">
                         <span class="overview-col-bar${profit < 0 ? " is-loss" : ""}" style="bottom: ${position}%; height: ${size}%"></span>
                     </span>
@@ -237,9 +242,10 @@ function renderOverviewTrend(page, difference, previousName) {
     const cents = Math.round(difference * 100);
     const state = cents > 0 ? "up" : cents < 0 ? "down" : "flat";
     caption.dataset.trend = state;
-    caption.textContent = state === "flat"
+    // A frase inteira fica escondida: "a menos/a mais" já entrega se o lucro caiu.
+    caption.innerHTML = financeMaskHtml(state === "flat"
         ? `O mesmo que em ${previousName}`
-        : `${formatMoney(Math.abs(cents) / 100)} a ${state === "up" ? "mais" : "menos"} que em ${previousName}`;
+        : `${formatMoney(Math.abs(cents) / 100)} a ${state === "up" ? "mais" : "menos"} que em ${previousName}`);
 }
 
 /* ---------- Mais vendidos do mês ---------- */

@@ -41,7 +41,13 @@ function formatMoney(value) {
 
 // Valor em reais que some quando os valores do Financeiro estão escondidos.
 function financeMoneyHtml(value, prefix = "") {
-    return `<span class="finance-money" aria-hidden="${financeValuesHidden}">${prefix}${formatMoney(value)}</span>`;
+    return financeMaskHtml(prefix + formatMoney(value));
+}
+
+// Mesmo que financeMoneyHtml, para um texto já formatado (ex.: "R$ 1,2 mil").
+// Também é usado na Visão geral, que tem o mesmo botão de olho.
+function financeMaskHtml(text) {
+    return `<span class="finance-money" aria-hidden="${financeValuesHidden}">${text}</span>`;
 }
 
 // "YYYY-MM-DD" no fuso local (toISOString usaria UTC e podia mudar o dia)
