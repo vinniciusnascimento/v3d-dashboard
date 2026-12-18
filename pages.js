@@ -1003,10 +1003,14 @@ function financePage() {
         <option value="year">Este ano</option>
         <option value="all">Todo o período</option>
     </select>
+    <button type="button" class="finance-eye-btn" id="finance-toggle-values" aria-pressed="false"
+        aria-label="Mostrar valores" title="Mostrar valores">
+        <i data-lucide="eye"></i>
+    </button>
 </div>
 
 <!-- Resumo do período (mesmo visual dos cards da Visão geral) -->
-<section class="stats-grid overview-stats" aria-label="Resumo do período">
+<section class="stats-grid overview-stats is-masked" id="finance-summary" aria-label="Resumo do período">
     <div class="stat-card overview-stat finance-income-card">
         <div class="overview-stat-top">
             <span class="overview-stat-icon"><i data-lucide="trending-up"></i></span>

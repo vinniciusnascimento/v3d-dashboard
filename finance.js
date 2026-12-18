@@ -1161,7 +1161,37 @@ function initFinanceInstallments() {
     });
 }
 
+// Receitas, despesas e lucro começam escondidos; o olho revela/esconde.
+let financeValuesHidden = true;
+
+function applyFinanceMask() {
+    const summary = document.getElementById("finance-summary");
+    const button = document.getElementById("finance-toggle-values");
+    if (!summary || !button) return;
+
+    summary.classList.toggle("is-masked", financeValuesHidden);
+    summary.querySelectorAll(".overview-stat-value, .finance-projected strong")
+        .forEach((el) => el.setAttribute("aria-hidden", String(financeValuesHidden)));
+
+    const label = financeValuesHidden ? "Mostrar valores" : "Ocultar valores";
+    button.setAttribute("aria-pressed", String(!financeValuesHidden));
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    button.innerHTML = `<i data-lucide="${financeValuesHidden ? "eye" : "eye-off"}"></i>`;
+    lucide.createIcons();
+}
+
+function initFinanceVisibilityToggle() {
+    financeValuesHidden = true;
+    document.getElementById("finance-toggle-values").addEventListener("click", () => {
+        financeValuesHidden = !financeValuesHidden;
+        applyFinanceMask();
+    });
+    applyFinanceMask();
+}
+
 function initFinancePage() {
+    initFinanceVisibilityToggle();
     financeCurrentPage = 1;
     financeReceivableTotal = null;
     document.getElementById("finance-export-pdf").addEventListener("click", exportFinancePdf);
