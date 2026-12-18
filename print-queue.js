@@ -5,7 +5,7 @@
    (na mesma ordem da coluna do quadro).
    Depende de: orders.js (formatOrderNumber, parseDeadline, formatDeadline,
    isOverdue, orderItemsOf, promptFilamentDeduction, ORDERS_API_URL),
-   model-files.js (loadOrderStl), pages.js e app.js.
+   pages.js e app.js.
    ============================================================ */
 
 let printQueueOrders = [];
@@ -185,7 +185,6 @@ function printQueueCard(order, index, status, total) {
                     </span>
                     <span><i data-lucide="boxes"></i>${pieces} ${pieces === 1 ? "peça" : "peças"}</span>
                 </div>
-                <div class="print-queue-files" hidden></div>
             </div>
             <div class="print-queue-actions">
                 ${waiting ? `
@@ -195,8 +194,6 @@ function printQueueCard(order, index, status, total) {
                         <button type="button" class="icon-button" data-action="down" ${index === total - 1 ? "disabled" : ""}
                             aria-label="Descer ${label} na fila" title="Descer na fila"><i data-lucide="arrow-down"></i></button>
                     </div>` : ""}
-                <button type="button" class="btn-cancel" data-action="files" aria-expanded="false"
-                    aria-label="Arquivos STL/3MF de ${label}"><i data-lucide="file-box"></i>Arquivos</button>
                 ${waiting
             ? `<button type="button" class="btn-primary" data-action="start"><i data-lucide="play"></i>Começar a imprimir</button>`
             : `<button type="button" class="btn-primary" data-action="finish"><i data-lucide="check"></i>Terminou</button>`}
@@ -220,7 +217,7 @@ function renderPrintQueue() {
             : `<li class="print-queue-empty">${empty}</li>`;
     }
     for (const button of document.querySelectorAll(".print-queue-card button")) {
-        if (printQueueBusy && button.dataset.action !== "files") button.disabled = true;
+        if (printQueueBusy) button.disabled = true;
     }
     lucide.createIcons();
 }
@@ -291,7 +288,6 @@ async function handlePrintQueueClick(event) {
     switch (button.dataset.action) {
         case "up": return moveInQueue(order, -1);
         case "down": return moveInQueue(order, 1);
-        case "files": return togglePrintQueueFiles(card, button, order);
         case "start": {
             const saved = await moveQueueOrder(order, "imprimindo", `${label} começou a imprimir.`);
             if (saved) promptFilamentDeduction(order.id); // pergunta o filamento gasto, como no quadro
@@ -300,22 +296,6 @@ async function handlePrintQueueClick(event) {
         case "finish":
             return moveQueueOrder(order, "finalizacao", `${label} terminou de imprimir e foi para Finalização.`);
     }
-}
-
-// Mostra os arquivos STL/3MF dos produtos do pedido (um pedido aberto por vez)
-function togglePrintQueueFiles(card, button, order) {
-    const region = card.querySelector(".print-queue-files");
-    const opening = region.hidden;
-    for (const open of document.querySelectorAll(".print-queue-files:not([hidden])")) {
-        open.hidden = true;
-        open.replaceChildren();
-        open.closest(".print-queue-card").querySelector('[data-action="files"]').setAttribute("aria-expanded", "false");
-    }
-    if (!opening) return;
-    region.hidden = false;
-    button.setAttribute("aria-expanded", "true");
-    region.innerHTML = `<div id="order-stl-content"></div>`;
-    loadOrderStl(order.id, region);
 }
 
 // Um único ouvinte para a página (o #content é o mesmo em todas as páginas)

@@ -33,7 +33,6 @@ function removeClasses() {
 const PAGE_ROUTES = {
     "visao-geral": () => overviewPage(),
     produtos: () => productsPage(),
-    "arquivos-stl-3mf": () => modelFilesPage(),
     filamentos: () => filamentsPage(),
     pedidos: () => ordersPage(),
     "ordem-de-impressao": () => printQueuePage(),
@@ -457,7 +456,7 @@ const productsTemplate = `
                     <i data-lucide="trash-2"></i>
                 </div>
                 <h2 id="delete-modal-title">Excluir produto?</h2>
-                <p id="delete-modal-text">O produto será removido do catálogo. Os arquivos STL/3MF vinculados a ele também serão excluídos.</p>
+                <p id="delete-modal-text">O produto será removido do catálogo.</p>
             </div>
 
             <div class="modal-footer">
@@ -901,11 +900,6 @@ function ordersPage() {
                 <dt>Links do MakerWorld</dt>
                 <dd><ul class="makerworld-links" id="order-detail-makerworld"></ul></dd>
             </div>
-
-            <section class="order-detail-item order-stl" aria-labelledby="order-stl-title">
-                <h3 id="order-stl-title">Arquivos STL/3MF</h3>
-                <div id="order-stl-content"></div>
-            </section>
 
             <div class="order-detail-item">
                 <dt>Observações</dt>

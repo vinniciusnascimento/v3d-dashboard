@@ -1574,7 +1574,6 @@ function openOrderDetail(id) {
 
     modal.hidden = false;
     lucide.createIcons();
-    loadOrderStl(order.id, modal);
     loadOrderUsage(order.id);
 }
 
