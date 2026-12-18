@@ -2075,6 +2075,44 @@ a.spec-chip:hover {
   font-variant-numeric: tabular-nums;
 }
 
+/* Valores escondidos: o texto real some e aparecem bolinhas no lugar */
+#finance-summary.is-masked .overview-stat-value,
+#finance-summary.is-masked .finance-projected strong {
+  font-size: 0;
+  user-select: none;
+}
+
+#finance-summary.is-masked .overview-stat-value::after,
+#finance-summary.is-masked .finance-projected strong::after {
+  content: "R$ ••••••";
+  font-size: 1rem;
+  letter-spacing: 1px;
+}
+
+#finance-summary.is-masked .overview-stat-value::after {
+  font-size: 30px;
+}
+
+#finance-summary.is-masked .finance-projected strong::after {
+  font-size: 14px;
+}
+
+.finance-eye-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.finance-eye-btn:hover { border-color: var(--primary); }
+.finance-eye-btn svg { width: 18px; height: 18px; }
+
 .finance-table {
   table-layout: fixed;
   white-space: normal;
