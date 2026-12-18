@@ -1981,26 +1981,25 @@ a.spec-chip:hover {
   font-variant-numeric: tabular-nums;
 }
 
-/* Valores escondidos: o texto real some e aparecem bolinhas no lugar */
-#finance-summary.is-masked .overview-stat-value,
-#finance-summary.is-masked .finance-projected strong {
-  font-size: 0;
+/* Valores escondidos: cada valor vira uma caixinha cinza de largura fixa
+   (o texto fica transparente e a largura não entrega quantos dígitos tem). */
+.finance-money {
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.finance-masked .finance-money {
+  display: inline-block;
+  width: 5.5em;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: middle;
+  line-height: 1.15;
+  color: transparent !important;
+  background: color-mix(in srgb, var(--text-muted) 24%, transparent);
+  border-radius: 6px;
   user-select: none;
-}
-
-#finance-summary.is-masked .overview-stat-value::after,
-#finance-summary.is-masked .finance-projected strong::after {
-  content: "R$ ••••••";
-  font-size: 1rem;
-  letter-spacing: 1px;
-}
-
-#finance-summary.is-masked .overview-stat-value::after {
-  font-size: 30px;
-}
-
-#finance-summary.is-masked .finance-projected strong::after {
-  font-size: 14px;
+  pointer-events: none;
 }
 
 .finance-eye-btn {

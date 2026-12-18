@@ -27,6 +27,9 @@ let financeCurrentPage = 1;
 let financeRequestId = 0;   // descarta respostas antigas se o período mudar no meio
 let financeEscHandler = null;
 
+// Todos os valores em reais da página começam escondidos; o olho revela/esconde.
+let financeValuesHidden = true;
+
 /* ---------- Utilitários ---------- */
 
 function formatMoney(value) {
@@ -34,6 +37,11 @@ function formatMoney(value) {
         style: "currency",
         currency: "BRL",
     });
+}
+
+// Valor em reais que some quando os valores do Financeiro estão escondidos.
+function financeMoneyHtml(value, prefix = "") {
+    return `<span class="finance-money" aria-hidden="${financeValuesHidden}">${prefix}${formatMoney(value)}</span>`;
 }
 
 // "YYYY-MM-DD" no fuso local (toISOString usaria UTC e podia mudar o dia)
@@ -235,7 +243,7 @@ function createFinanceRow(entry) {
             <td data-label="Categoria">${escapeHtml(entry.category)}</td>
             <td data-label="Pagamento">${isIncome && entry.payment_method ? escapeHtml(paymentDescription(entry.payment_method, entry.installments)) : "—"}</td>
             <td class="finance-amount cell-amount ${isIncome ? "income" : "expense"}">
-                ${isIncome ? "+" : "−"} ${formatMoney(entry.amount)}
+                ${financeMoneyHtml(entry.amount, isIncome ? "+ " : "− ")}
             </td>
             <td class="cell-actions"><div class="finance-actions">${actions}</div></td>
         </tr>
@@ -829,9 +837,9 @@ function renderFinanceReceivablesPage() {
                                 ? `<span class="pay-badge" data-state="paid">Entregue ${formatFinanceDate(order.delivered_at)}</span>`
                                 : escapeHtml(stageLabel(order.status))}</td>
                             <td data-label="Pagamento">${escapeHtml(paymentDescription(order.payment_method, order.installments) || '—')}</td>
-                            <td data-label="Total">${formatMoney(total)}</td>
-                            <td data-label="Recebido">${formatMoney(received)}</td>
-                            <td class="finance-amount cell-amount receivable" data-label="A receber">${formatMoney(pending)}</td>
+                            <td data-label="Total">${financeMoneyHtml(total)}</td>
+                            <td data-label="Recebido">${financeMoneyHtml(received)}</td>
+                            <td class="finance-amount cell-amount receivable" data-label="A receber">${financeMoneyHtml(pending)}</td>
                             <td class="receivable-action">
                                 <button type="button" class="btn-cancel receivable-pay" data-pay-order="${order.id}">
                                     <i data-lucide="circle-check"></i>Marcar como pago
@@ -965,7 +973,7 @@ function renderFinanceInstallmentOrders() {
                             <td data-label="Pedido">${formatOrderNumber(order.number)}</td>
                             <td class="cell-title">${escapeHtml(order.customer)}</td>
                             <td class="cell-amount">${installmentBadge(order.installmentSummary)}</td>
-                            <td data-label="Total">${formatMoney(order.price)}</td>
+                            <td data-label="Total">${financeMoneyHtml(order.price)}</td>
                             <td data-label="Parcelas previstas">${Number(order.installments) || 1}x</td>
                             <td class="cell-actions"><button type="button" class="order-installments-btn btn-cancel" data-id="${order.id}">Gerenciar parcelas</button></td>
                         </tr>`).join('')}
@@ -1161,16 +1169,13 @@ function initFinanceInstallments() {
     });
 }
 
-// Receitas, despesas e lucro começam escondidos; o olho revela/esconde.
-let financeValuesHidden = true;
-
 function applyFinanceMask() {
-    const summary = document.getElementById("finance-summary");
     const button = document.getElementById("finance-toggle-values");
-    if (!summary || !button) return;
+    if (!button) return;
 
-    summary.classList.toggle("is-masked", financeValuesHidden);
-    summary.querySelectorAll(".overview-stat-value, .finance-projected strong")
+    // A classe fica no #content para valer também nas tabelas renderizadas depois.
+    content.classList.toggle("finance-masked", financeValuesHidden);
+    content.querySelectorAll(".finance-money")
         .forEach((el) => el.setAttribute("aria-hidden", String(financeValuesHidden)));
 
     const label = financeValuesHidden ? "Mostrar valores" : "Ocultar valores";

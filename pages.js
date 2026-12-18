@@ -984,15 +984,15 @@ function financePage() {
 </div>
 
 <!-- Resumo do período (mesmo visual dos cards da Visão geral) -->
-<section class="stats-grid overview-stats is-masked" id="finance-summary" aria-label="Resumo do período">
+<section class="stats-grid overview-stats" id="finance-summary" aria-label="Resumo do período">
     <div class="stat-card overview-stat finance-income-card">
         <div class="overview-stat-top">
             <span class="overview-stat-icon"><i data-lucide="trending-up"></i></span>
             <span class="overview-stat-label">Receitas</span>
         </div>
-        <strong class="overview-stat-value" id="finance-income">R$ 0,00</strong>
+        <strong class="overview-stat-value finance-money" id="finance-income">R$ 0,00</strong>
         <small class="overview-stat-caption">Dinheiro que entrou</small>
-        <small class="finance-projected" id="finance-income-projected" hidden>Com o que falta receber: <strong>R$ 0,00</strong></small>
+        <small class="finance-projected" id="finance-income-projected" hidden>Com o que falta receber: <strong class="finance-money">R$ 0,00</strong></small>
     </div>
 
     <div class="stat-card overview-stat finance-expense-card">
@@ -1000,7 +1000,7 @@ function financePage() {
             <span class="overview-stat-icon"><i data-lucide="trending-down"></i></span>
             <span class="overview-stat-label">Despesas</span>
         </div>
-        <strong class="overview-stat-value" id="finance-expense">R$ 0,00</strong>
+        <strong class="overview-stat-value finance-money" id="finance-expense">R$ 0,00</strong>
         <small class="overview-stat-caption">Dinheiro que saiu</small>
     </div>
 
@@ -1009,7 +1009,7 @@ function financePage() {
             <span class="overview-stat-icon"><i data-lucide="wallet"></i></span>
             <span class="overview-stat-label">Lucro</span>
         </div>
-        <strong class="overview-stat-value" id="finance-profit">R$ 0,00</strong>
+        <strong class="overview-stat-value finance-money" id="finance-profit">R$ 0,00</strong>
         <small class="overview-stat-caption">Lucro das vendas, sem descontar despesas</small>
     </div>
 </section>
@@ -1023,7 +1023,7 @@ function financePage() {
         </div>
         <div class="receivables-total">
             <span>Total</span>
-            <strong id="finance-receivable-total">R$ 0,00</strong>
+            <strong class="finance-money" id="finance-receivable-total">R$ 0,00</strong>
         </div>
     </div>
     <div id="finance-receivables" aria-live="polite"></div>
