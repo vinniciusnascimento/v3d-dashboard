@@ -37,6 +37,7 @@ import promotionsRouter, {
     gravarSituacao,
     anexarVitrine
 } from './promotions.js';
+import siteRouter from './site.js';
 import {
     garantirTabelaItens,
     validarItens,
@@ -67,6 +68,9 @@ router.use('/produtos/categorias', productCategoriesRouter);
 
 // /promocoes (campanhas e cupons)
 router.use('/promocoes', promotionsRouter);
+
+// /site-config (editor da página inicial do site)
+router.use('/site-config', siteRouter);
 
 // /produtos
 

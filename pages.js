@@ -40,6 +40,7 @@ const PAGE_ROUTES = {
     orcamentos: () => budgetsPage(),
     promocoes: () => promotionsPage(),
     calculadora: () => calculatorPage(),
+    site: () => siteEditorPage(),
 };
 let currentRoute = null;
 

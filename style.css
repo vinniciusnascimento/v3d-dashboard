@@ -5618,3 +5618,95 @@ button.order-flag:disabled { opacity: 0.6; cursor: wait; }
   .variation { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .variation-name { grid-column: 1; }
 }
+
+/* ============================================================
+   Página Editar site
+   ============================================================ */
+.site-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  font-size: 14px;
+}
+
+.site-open svg { width: 16px; height: 16px; }
+
+.site-row.is-off .site-thumb,
+.site-row.is-off .promo-main { opacity: 0.5; }
+
+.site-thumb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+.site-thumb svg { width: 20px; height: 20px; }
+.site-thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+/* Miniatura do banner, com a cor de fundo que ele tem no site */
+.site-thumb-slide { width: 84px; height: 52px; color: #FFFFFF; border: 2px solid var(--slide-color); background: var(--slide-color); }
+.site-thumb-slide[data-color="vermelho"] { --slide-color: #7A1D1D; }
+.site-thumb-slide[data-color="dourado"]  { --slide-color: #5A4313; }
+.site-thumb-slide[data-color="azul"]     { --slide-color: #23395F; }
+.site-thumb-slide[data-color="verde"]    { --slide-color: #9AF345; color: #14200C; }
+
+.site-warning { color: #B45309 !important; font-weight: 600; }
+[data-theme="dark"] .site-warning { color: #FBBF24 !important; }
+
+.site-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 104px;
+  min-height: 36px;
+  font-size: 13px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.site-toggle input { width: 18px; height: 18px; accent-color: var(--primary); }
+
+.site-actions { display: inline-flex; gap: 4px; flex: none; }
+.site-actions .icon-button { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 8px; }
+.site-actions .icon-button svg { width: 18px; height: 18px; }
+.site-actions .icon-button:disabled { opacity: 0.3; cursor: not-allowed; }
+
+.site-reset { margin-top: 18px; }
+.site-field-wide { grid-column: 1 / -1; }
+.site-chosen { margin-top: 0; }
+.site-chosen > li { padding: 6px 8px 6px 14px; font-size: 14px; }
+
+.site-publish {
+  position: sticky;
+  bottom: 16px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 14px 18px;
+  border: 1px solid var(--primary);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.16);
+  font-size: 14px;
+}
+
+.site-publish > div { display: flex; gap: 10px; }
+.site-publish[hidden],
+.site-publish > div[hidden] { display: none; }
+
+@media (max-width: 640px) {
+  .site-row .promo-main { flex: 1; flex-basis: calc(100% - 110px); }
+  .site-row .site-toggle { flex: 1; }
+  .site-publish > div, .site-publish button { flex: 1; }
+}

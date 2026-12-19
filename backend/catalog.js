@@ -2,6 +2,7 @@ import express from 'express';
 import db from './db.js';
 import { garantirTabelaVariacoes, anexarVariacoes } from './product-variations.js';
 import { garantirEstruturaVitrine, anexarVitrine, validarCupom } from './promotions.js';
+import { siteParaClientes } from './site.js';
 
 const catalog = express.Router();
 const storeOrigin = 'https://site-v3d.vercel.app';
@@ -61,6 +62,12 @@ catalog.get('/produtos', async (req, res, next) => {
         product.variations = product.variations.map(({ id, name, price, sale_price }) => ({ id, name, price, sale_price }));
     }
     res.json(products);
+});
+
+// Site: ordem das seções, banners e textos da página inicial (editor do painel)
+catalog.get('/site', async (req, res, next) => {
+    if (!allowStoreOrigin(req, res)) return next();
+    res.json(await siteParaClientes());
 });
 
 // Site: confere um cupom antes de mandar o pedido pelo WhatsApp
