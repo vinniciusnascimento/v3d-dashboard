@@ -246,10 +246,11 @@ router.post("/produtos", receberImagem, async (req, res) => {
         await garantirImagemOpcional();
         await garantirEstruturaVitrine();
         await garantirTabelaVariacoes();
+        // O painel não usa mais cores, mas products.colors é NOT NULL sem padrão: grava lista vazia
         const [result] = await db.query(
-            `INSERT INTO products (name, \`desc\`, category, price, profit, size, material, makerworld_url,
+            `INSERT INTO products (name, \`desc\`, category, price, profit, size, material, colors, makerworld_url,
                                    filament_grams, filament_parts, print_minutes, image)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?)`,
             [name, desc, categoria, price || null, lucro, size, material, makerworldUrl,
              filamento.total, filamento.json, tempo.minutes ?? null, file ? file.originalname : null]
         );
