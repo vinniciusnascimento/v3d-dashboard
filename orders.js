@@ -2183,6 +2183,102 @@ async function openFilamentDeduction(orderId) {
     });
 }
 
+/* ---------- Cupom não fiscal (impressora térmica 80 mm) ----------
+   Monta o cupom num iframe escondido e abre a janela de impressão do navegador.
+   Feito para a Epson TM-T20X (papel 80 mm, área útil de ~72 mm). */
+
+function orderReceiptHtml(order) {
+    const esc = (value) => escapeHtml(String(value ?? ""));
+    const money = (n) => n == null || n === "" ? "A combinar" : formatPrice(n);
+
+    const items = orderItemsOf(order).map(item => {
+        const quantity = Math.max(1, Number(item.quantity) || 1);
+        const unit = item.unit_price == null || item.unit_price === "" ? null : Number(item.unit_price);
+        return {
+            name: item.name || item.product_name || item.product || "Produto",
+            quantity,
+            unit,
+            subtotal: unit === null ? null : Math.round(unit * 100) * quantity / 100
+        };
+    });
+    const computedTotal = items.every(item => item.unit !== null)
+        ? items.reduce((sum, item) => sum + Math.round(item.unit * 100) * item.quantity, 0) / 100
+        : null;
+    const total = computedTotal ?? (order.price == null || order.price === "" ? null : Number(order.price));
+
+    const deadline = parseDeadline(order.deadline);
+    const now = new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+    const number = order.number != null ? formatOrderNumber(order.number) : `#${order.id}`;
+    const payment = paymentDescription(order.payment_method, order.installments) || "Não informada";
+    const paid = usesInstallments(order.payment_method) ? order.is_paid : !!order.paid_at;
+
+    const itemRows = items.map(item => `
+        <div class="item">
+            <div class="item-name">${item.quantity}x ${esc(item.name)}</div>
+            <div class="row"><span>${item.unit === null ? "" : `${item.quantity} x ${money(item.unit)}`}</span><span>${money(item.subtotal)}</span></div>
+        </div>`).join("");
+
+    return `<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Cupom ${esc(number)}</title>
+<style>
+    @page { size: 80mm auto; margin: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 80mm; background: #fff; color: #000; }
+    body { padding: 3mm 4mm 6mm; font: 12px/1.35 "Courier New", Courier, monospace; font-weight: 600; }
+    .center { text-align: center; }
+    .brand { font-size: 17px; font-weight: 800; letter-spacing: 0.5px; }
+    .small { font-size: 11px; }
+    .sep { border-top: 1px dashed #000; margin: 6px 0; }
+    .row { display: flex; justify-content: space-between; gap: 8px; }
+    .row span:first-child { flex-shrink: 0; }
+    .row span:last-child { text-align: right; overflow-wrap: anywhere; }
+    .item { margin-bottom: 4px; }
+    .item-name { word-break: break-word; }
+    .total { font-size: 16px; font-weight: 800; }
+    .notes { white-space: pre-wrap; word-break: break-word; }
+    h2 { font-size: 13px; font-weight: 800; margin-bottom: 4px; }
+</style></head>
+<body>
+    <div class="center">
+        <div class="brand">V3D IMPRESSÃO 3D</div>
+        <div class="small">site-v3d.vercel.app</div>
+    </div>
+    <div class="sep"></div>
+    <div class="center"><strong>CUPOM NÃO FISCAL</strong></div>
+    <div class="sep"></div>
+    <div class="row"><span>Pedido</span><span>${esc(number)}</span></div>
+    <div class="row"><span>Data</span><span>${esc(now)}</span></div>
+    <div class="row"><span>Cliente</span><span>${esc(order.customer)}</span></div>
+    ${deadline ? `<div class="row"><span>Prazo</span><span>${esc(deadline.toLocaleDateString("pt-BR"))}</span></div>` : ""}
+    <div class="sep"></div>
+    <h2>ITENS</h2>
+    ${itemRows}
+    <div class="sep"></div>
+    <div class="row total"><span>TOTAL</span><span>${money(total)}</span></div>
+    <div class="sep"></div>
+    <div class="row"><span>Pagamento</span><span>${esc(payment)}</span></div>
+    <div class="row"><span>Situação</span><span>${paid ? "Pago" : "A receber"}</span></div>
+    ${order.notes ? `<div class="sep"></div><h2>OBSERVAÇÕES</h2><div class="notes">${esc(order.notes)}</div>` : ""}
+    <div class="sep"></div>
+    <div class="center small">Obrigado pela preferência!<br>Este documento não tem valor fiscal.</div>
+</body></html>`;
+}
+
+function printOrderReceipt(order) {
+    document.getElementById("order-receipt-frame")?.remove();
+
+    const frame = document.createElement("iframe");
+    frame.id = "order-receipt-frame";
+    frame.setAttribute("aria-hidden", "true");
+    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;";
+    frame.addEventListener("load", () => {
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+    }, { once: true });
+    frame.srcdoc = orderReceiptHtml(order);
+    document.body.appendChild(frame);
+}
+
 function initOrderDetailModal() {
     const modal = document.getElementById("order-detail-modal");
     const board = document.getElementById("orders-board");
@@ -2195,6 +2291,11 @@ function initOrderDetailModal() {
     document.getElementById("order-detail-export-pdf").addEventListener("click", () => {
         const order = allOrders.find(o => String(o.id) === modal.dataset.orderId);
         if (order) exportOrderQuotePDF(order);
+    });
+
+    document.getElementById("order-detail-print").addEventListener("click", () => {
+        const order = allOrders.find(o => String(o.id) === modal.dataset.orderId);
+        if (order) printOrderReceipt(order);
     });
 
     modal.querySelectorAll("[data-close-modal]").forEach((btn) => {

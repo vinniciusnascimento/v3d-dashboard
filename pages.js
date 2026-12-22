@@ -927,6 +927,9 @@ function ordersPage() {
 
         <div class="modal-footer">
             <button type="button" class="btn-cancel" data-close-modal>Fechar</button>
+            <button type="button" class="btn-cancel" id="order-detail-print">
+                <i data-lucide="printer"></i> Imprimir cupom
+            </button>
             <button type="button" class="btn-primary" id="order-detail-export-pdf">
                 <i data-lucide="download"></i> Exportar PDF
             </button>
