@@ -2237,6 +2237,8 @@ function orderReceiptHtml(order) {
     .total { font-size: 16px; font-weight: 800; }
     .notes { white-space: pre-wrap; word-break: break-word; }
     h2 { font-size: 13px; font-weight: 800; margin-bottom: 4px; }
+    /* Espaço em branco no fim, para o texto não ficar colado no corte */
+    .feed { height: 15mm; }
 </style></head>
 <body>
     <div class="center">
@@ -2261,6 +2263,7 @@ function orderReceiptHtml(order) {
     ${order.notes ? `<div class="sep"></div><h2>OBSERVAÇÕES</h2><div class="notes">${esc(order.notes)}</div>` : ""}
     <div class="sep"></div>
     <div class="center small">Obrigado pela preferência!<br>Este documento não tem valor fiscal.</div>
+    <div class="feed">&nbsp;</div>
 </body></html>`;
 }
 
