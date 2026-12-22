@@ -581,6 +581,107 @@ function productsPage() {
     initProductsPage(); // definida no app.js
 }
 
+// Detalhe do pedido: usado em Pedidos e no Financeiro
+const orderDetailModalHtml = `
+<!-- Modal de detalhes do pedido -->
+<div class="modal-overlay" id="order-detail-modal" hidden>
+    <div class="product-modal order-detail-modal" role="dialog" aria-modal="true" aria-labelledby="order-detail-title">
+
+        <div class="modal-header">
+            <div>
+                <span class="order-detail-number" id="order-detail-number"></span>
+                <h2 id="order-detail-title"></h2>
+                <p id="order-detail-created"></p>
+            </div>
+            <button type="button" class="icon-button" data-close-modal aria-label="Fechar">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+
+        <div class="form-body">
+            <div class="order-detail-status">
+                <span class="order-detail-badge" id="order-detail-status"></span>
+                <span class="order-detail-overdue" id="order-detail-overdue" hidden>
+                    <i data-lucide="alarm-clock"></i>Prazo vencido
+                </span>
+            </div>
+
+            <dl class="order-detail-grid">
+                <div class="order-detail-item">
+                    <dt>Cliente</dt>
+                    <dd id="order-detail-customer"></dd>
+                </div>
+                <div class="order-detail-item">
+                    <dt>Produto</dt>
+                    <dd id="order-detail-product"></dd>
+                </div>
+                <div class="order-detail-item">
+                    <dt>Quantidade</dt>
+                    <dd id="order-detail-quantity"></dd>
+                </div>
+                <div class="order-detail-item">
+                    <dt>Valor total</dt>
+                    <dd id="order-detail-price"></dd>
+                </div>
+                <div class="order-detail-item">
+                    <dt>Prazo de entrega</dt>
+                    <dd id="order-detail-deadline"></dd>
+                </div>
+                <div class="order-detail-item">
+                    <dt>Etapa</dt>
+                    <dd id="order-detail-stage"></dd>
+                </div>
+                <div class="order-detail-item">
+                    <dt>Pagamento</dt>
+                    <dd id="order-detail-payment"></dd>
+                </div>
+                <div class="order-detail-item">
+                    <dt>Entrega</dt>
+                    <dd id="order-detail-delivery"></dd>
+                </div>
+            </dl>
+
+            <div class="order-detail-item" id="order-detail-makerworld-group" hidden>
+                <dt>Links do MakerWorld</dt>
+                <dd><ul class="makerworld-links" id="order-detail-makerworld"></ul></dd>
+            </div>
+
+            <div class="order-detail-item">
+                <dt>Observações</dt>
+                <dd class="order-detail-notes" id="order-detail-notes"></dd>
+            </div>
+
+            <section class="order-detail-item order-usage" aria-labelledby="order-usage-title">
+                <dt id="order-usage-title">Filamento usado</dt>
+                <dd>
+                    <ul class="order-usage-list" id="order-usage-list"></ul>
+                    <p class="order-usage-summary" id="order-usage-summary"></p>
+                    <form class="order-usage-form" id="order-usage-form" novalidate>
+                        <select id="order-usage-filament" aria-label="Carretel" required></select>
+                        <input type="number" id="order-usage-grams" min="1" step="1" inputmode="numeric"
+                            placeholder="Gramas" aria-label="Gramas usados" required>
+                        <button type="submit" class="btn-primary" id="order-usage-submit">
+                            <i data-lucide="minus-circle"></i> Descontar
+                        </button>
+                    </form>
+                    <p class="order-usage-error" id="order-usage-error" role="alert" hidden></p>
+                </dd>
+            </section>
+        </div>
+
+        <div class="modal-footer">
+            <button type="button" class="btn-cancel" data-close-modal>Fechar</button>
+            <button type="button" class="btn-cancel" id="order-detail-print">
+                <i data-lucide="printer"></i> Imprimir cupom
+            </button>
+            <button type="button" class="btn-primary" id="order-detail-export-pdf">
+                <i data-lucide="download"></i> Exportar PDF
+            </button>
+        </div>
+    </div>
+</div>
+`;
+
 function ordersPage() {
     removeClasses()
     setCurrentRoute("pedidos");
@@ -839,103 +940,7 @@ function ordersPage() {
     </div>
 </div>
 
-<!-- Modal de detalhes do pedido -->
-<div class="modal-overlay" id="order-detail-modal" hidden>
-    <div class="product-modal order-detail-modal" role="dialog" aria-modal="true" aria-labelledby="order-detail-title">
-
-        <div class="modal-header">
-            <div>
-                <span class="order-detail-number" id="order-detail-number"></span>
-                <h2 id="order-detail-title"></h2>
-                <p id="order-detail-created"></p>
-            </div>
-            <button type="button" class="icon-button" data-close-modal aria-label="Fechar">
-                <i data-lucide="x"></i>
-            </button>
-        </div>
-
-        <div class="form-body">
-            <div class="order-detail-status">
-                <span class="order-detail-badge" id="order-detail-status"></span>
-                <span class="order-detail-overdue" id="order-detail-overdue" hidden>
-                    <i data-lucide="alarm-clock"></i>Prazo vencido
-                </span>
-            </div>
-
-            <dl class="order-detail-grid">
-                <div class="order-detail-item">
-                    <dt>Cliente</dt>
-                    <dd id="order-detail-customer"></dd>
-                </div>
-                <div class="order-detail-item">
-                    <dt>Produto</dt>
-                    <dd id="order-detail-product"></dd>
-                </div>
-                <div class="order-detail-item">
-                    <dt>Quantidade</dt>
-                    <dd id="order-detail-quantity"></dd>
-                </div>
-                <div class="order-detail-item">
-                    <dt>Valor total</dt>
-                    <dd id="order-detail-price"></dd>
-                </div>
-                <div class="order-detail-item">
-                    <dt>Prazo de entrega</dt>
-                    <dd id="order-detail-deadline"></dd>
-                </div>
-                <div class="order-detail-item">
-                    <dt>Etapa</dt>
-                    <dd id="order-detail-stage"></dd>
-                </div>
-                <div class="order-detail-item">
-                    <dt>Pagamento</dt>
-                    <dd id="order-detail-payment"></dd>
-                </div>
-                <div class="order-detail-item">
-                    <dt>Entrega</dt>
-                    <dd id="order-detail-delivery"></dd>
-                </div>
-            </dl>
-
-            <div class="order-detail-item" id="order-detail-makerworld-group" hidden>
-                <dt>Links do MakerWorld</dt>
-                <dd><ul class="makerworld-links" id="order-detail-makerworld"></ul></dd>
-            </div>
-
-            <div class="order-detail-item">
-                <dt>Observações</dt>
-                <dd class="order-detail-notes" id="order-detail-notes"></dd>
-            </div>
-
-            <section class="order-detail-item order-usage" aria-labelledby="order-usage-title">
-                <dt id="order-usage-title">Filamento usado</dt>
-                <dd>
-                    <ul class="order-usage-list" id="order-usage-list"></ul>
-                    <p class="order-usage-summary" id="order-usage-summary"></p>
-                    <form class="order-usage-form" id="order-usage-form" novalidate>
-                        <select id="order-usage-filament" aria-label="Carretel" required></select>
-                        <input type="number" id="order-usage-grams" min="1" step="1" inputmode="numeric"
-                            placeholder="Gramas" aria-label="Gramas usados" required>
-                        <button type="submit" class="btn-primary" id="order-usage-submit">
-                            <i data-lucide="minus-circle"></i> Descontar
-                        </button>
-                    </form>
-                    <p class="order-usage-error" id="order-usage-error" role="alert" hidden></p>
-                </dd>
-            </section>
-        </div>
-
-        <div class="modal-footer">
-            <button type="button" class="btn-cancel" data-close-modal>Fechar</button>
-            <button type="button" class="btn-cancel" id="order-detail-print">
-                <i data-lucide="printer"></i> Imprimir cupom
-            </button>
-            <button type="button" class="btn-primary" id="order-detail-export-pdf">
-                <i data-lucide="download"></i> Exportar PDF
-            </button>
-        </div>
-    </div>
-</div>
+${orderDetailModalHtml}
         `;
     lucide.createIcons();
     initOrdersPage();
@@ -1183,6 +1188,7 @@ function financePage() {
         </div>
     </div>
 </div>
+${orderDetailModalHtml}
     `;
     lucide.createIcons();
     initFinancePage(); // definida no finance.js

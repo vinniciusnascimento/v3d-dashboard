@@ -802,6 +802,23 @@ function orderReceivable(order) {
     return { total, received, pending: total - received };
 }
 
+// Botão que abre o detalhe do pedido (o mesmo modal da página Pedidos)
+function financeViewOrderHtml(order) {
+    return `<button type="button" class="btn-cancel finance-view-order" data-view-order="${order.id}"
+                aria-label="Ver pedido ${formatOrderNumber(order.number)}"><i data-lucide="file-text"></i>Ver pedido</button>`;
+}
+
+function initFinanceOrderDetail() {
+    initOrderDetailModal(); // orders.js
+    loadProductSuggestions(); // catálogo, para os links do MakerWorld
+    ['finance-receivables', 'finance-order-installments'].forEach((id) => {
+        document.getElementById(id).addEventListener('click', (event) => {
+            const button = event.target.closest('[data-view-order]');
+            if (button) openOrderDetail(button.dataset.viewOrder);
+        });
+    });
+}
+
 function renderFinanceReceivables(orders) {
     const container = document.getElementById('finance-receivables');
     if (!container) return;
@@ -871,6 +888,7 @@ function renderFinanceReceivablesPage() {
                             <td data-label="Recebido">${financeMoneyHtml(received)}</td>
                             <td class="finance-amount cell-amount receivable" data-label="A receber">${financeMoneyHtml(pending)}</td>
                             <td class="receivable-action">
+                                ${financeViewOrderHtml(order)}
                                 <button type="button" class="btn-cancel receivable-pay" data-pay-order="${order.id}">
                                     <i data-lucide="circle-check"></i>Marcar como pago
                                 </button>
@@ -952,6 +970,7 @@ async function loadFinanceInstallmentOrders(quiet = false) {
         }));
         if (requestId !== financeInstallmentOrdersRequestId || !container.isConnected) return;
 
+        allOrders = orders; // o detalhe do pedido (orders.js) busca nesta lista
         renderFinanceReceivables(orders);
         financeInstallmentOrders = installmentOrders;
         renderFinanceInstallmentOrders();
@@ -1010,12 +1029,16 @@ function renderFinanceInstallmentOrders() {
                             <td class="cell-amount">${installmentBadge(order.installmentSummary)}</td>
                             <td data-label="Total">${financeMoneyHtml(order.price)}</td>
                             <td data-label="Parcelas previstas">${Number(order.installments) || 1}x</td>
-                            <td class="cell-actions"><button type="button" class="order-installments-btn btn-cancel" data-id="${order.id}">Gerenciar parcelas</button></td>
+                            <td class="cell-actions installments-action">
+                                ${financeViewOrderHtml(order)}
+                                <button type="button" class="order-installments-btn btn-cancel" data-id="${order.id}">Gerenciar parcelas</button>
+                            </td>
                         </tr>`).join('')}
                 </tbody>
             </table>
         </div>
         ${financePagerHtml('finance-installments', 'Páginas das parcelas dos pedidos', slice, orders.length, 'pedido parcelado', 'pedidos parcelados')}`;
+    lucide.createIcons();
 }
 
 function renderInstallmentPayments(list, summary) {
@@ -1264,6 +1287,7 @@ function initFinancePage() {
     });
     initFinanceInstallments();
     initFinanceReceivablePayments();
+    initFinanceOrderDetail();
     loadFinanceInstallmentOrders();
     initFinanceFilters();
     initFinanceModals();

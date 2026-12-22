@@ -2284,8 +2284,8 @@ function printOrderReceipt(order) {
 
 function initOrderDetailModal() {
     const modal = document.getElementById("order-detail-modal");
-    const board = document.getElementById("orders-board");
-    if (!modal || !board) return;
+    const board = document.getElementById("orders-board"); // não existe no Financeiro
+    if (!modal) return;
 
     const closeModal = () => { modal.hidden = true; };
 
@@ -2317,7 +2317,7 @@ function initOrderDetailModal() {
     document.addEventListener("keydown", detailEscHandler);
 
     // Clique no card (ignora lixeira e seletor "Mover para")
-    board.addEventListener("click", (event) => {
+    board?.addEventListener("click", (event) => {
         if (event.target.closest(".order-delete, .order-edit, .order-move, .order-installments-btn, .order-flags")) return;
 
         const card = event.target.closest(".order-card");

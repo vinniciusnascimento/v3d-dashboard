@@ -5216,9 +5216,27 @@ button.order-flag:disabled { opacity: 0.6; cursor: wait; }
 
 /* Falta receber: marcar pagamento */
 .receivable-action { text-align: right; white-space: nowrap; }
-.receivable-pay { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; font-size: 13px; white-space: nowrap; }
-.receivable-pay svg { width: 16px; height: 16px; }
+.receivable-pay,
+.finance-view-order { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; font-size: 13px; white-space: nowrap; }
+.receivable-pay svg,
+.finance-view-order svg { width: 16px; height: 16px; }
 .receivable-pay:disabled { opacity: 0.6; cursor: wait; }
+.receivable-action .receivable-pay { margin-left: 6px; }
+/* Sem espaço para os dois botões lado a lado: um embaixo do outro */
+@media (min-width: 761px) and (max-width: 1560px) {
+  .receivable-action .btn-cancel { display: flex; justify-content: center; width: 100%; }
+  .receivable-action .receivable-pay { margin: 6px 0 0; }
+  .products-table.receivables-table :is(th, td) { padding-left: 9px; padding-right: 9px; }
+}
+.installments-action { text-align: right; white-space: nowrap; }
+.installments-action .order-installments-btn { width: auto; margin: 0 0 0 6px; padding: 8px 12px; font-size: 13px; }
+
+@media (max-width: 760px) {
+  .table-cards td.receivable-action,
+  .table-cards td.installments-action { gap: 8px; }
+  .receivable-action .btn-cancel,
+  .table-cards .installments-action .btn-cancel { flex: 1; justify-content: center; margin: 0; padding: 11px 8px; }
+}
 
 /* ============================================================
    Ordem de impressão
