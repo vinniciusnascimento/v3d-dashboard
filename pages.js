@@ -1024,6 +1024,12 @@ function financePage() {
             <strong class="finance-money" id="finance-receivable-total">R$ 0,00</strong>
         </div>
     </div>
+    <div class="filters">
+        <div class="search-box">
+            <i data-lucide="search"></i>
+            <input type="search" id="finance-receivables-search" placeholder="Buscar pelo nome do cliente..." aria-label="Buscar em Falta receber pelo nome do cliente">
+        </div>
+    </div>
     <div id="finance-receivables" aria-live="polite"></div>
 </section>
 
@@ -1067,6 +1073,12 @@ function financePage() {
         <div>
             <h2>Parcelas dos pedidos</h2>
             <p>Pedidos pagos no crédito ou parcelados. Cada parcela paga já entra como receita.</p>
+        </div>
+    </div>
+    <div class="filters">
+        <div class="search-box">
+            <i data-lucide="search"></i>
+            <input type="search" id="finance-installments-search" placeholder="Buscar pelo nome do cliente..." aria-label="Buscar em Parcelas dos pedidos pelo nome do cliente">
         </div>
     </div>
     <div id="finance-order-installments" aria-live="polite"></div>

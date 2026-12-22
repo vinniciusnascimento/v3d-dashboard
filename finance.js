@@ -717,6 +717,25 @@ let financeReceivableRows = [];
 let financeReceivablesPage = 1;
 let financeInstallmentsPage = 1;
 
+/* ---------- Busca pelo nome do cliente em "Falta receber" e "Parcelas dos pedidos" ---------- */
+
+// Ignora maiúsculas e acentos: "joao" encontra "João"
+function financeSearchText(text) {
+    return String(text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+
+function financeSearchTerm(inputId) {
+    return financeSearchText(document.getElementById(inputId)?.value);
+}
+
+function financeMatchesCustomer(order, term) {
+    return !term || financeSearchText(order.customer).includes(term);
+}
+
+function financeNoMatchHtml(term) {
+    return `<p class="products-empty">Nenhum cliente encontrado para "${escapeHtml(term)}".</p>`;
+}
+
 /* ---------- Páginas das tabelas "Falta receber" e "Parcelas dos pedidos" ----------
    Mesmo funcionamento da lista de lançamentos: 10 por página, Anterior / Próxima. */
 
@@ -809,9 +828,14 @@ function renderFinanceReceivablesPage() {
     const container = document.getElementById('finance-receivables');
     if (!container) return;
 
-    const rows = financeReceivableRows;
-    if (!rows.length) {
+    if (!financeReceivableRows.length) {
         container.innerHTML = '<p class="products-empty">Nenhum valor pendente fora dos parcelados.</p>';
+        return;
+    }
+    const term = financeSearchTerm('finance-receivables-search');
+    const rows = financeReceivableRows.filter(({ order }) => financeMatchesCustomer(order, term));
+    if (!rows.length) {
+        container.innerHTML = financeNoMatchHtml(document.getElementById('finance-receivables-search').value.trim());
         return;
     }
 
@@ -952,9 +976,14 @@ function renderFinanceInstallmentOrders() {
     const container = document.getElementById('finance-order-installments');
     if (!container) return;
 
-    const orders = financeInstallmentOrders;
-    if (!orders.length) {
+    if (!financeInstallmentOrders.length) {
         container.innerHTML = '<p class="products-empty">Nenhum pedido no crédito ou parcelado encontrado.</p>';
+        return;
+    }
+    const term = financeSearchTerm('finance-installments-search');
+    const orders = financeInstallmentOrders.filter((order) => financeMatchesCustomer(order, term));
+    if (!orders.length) {
+        container.innerHTML = financeNoMatchHtml(document.getElementById('finance-installments-search').value.trim());
         return;
     }
 
@@ -1222,6 +1251,15 @@ function initFinancePage() {
     });
     bindFinancePager(document.getElementById("finance-order-installments"), (step) => {
         financeInstallmentsPage += step;
+        renderFinanceInstallmentOrders();
+    });
+    // Ao buscar, volta para a primeira página dos resultados
+    document.getElementById("finance-receivables-search").addEventListener("input", () => {
+        financeReceivablesPage = 1;
+        renderFinanceReceivablesPage();
+    });
+    document.getElementById("finance-installments-search").addEventListener("input", () => {
+        financeInstallmentsPage = 1;
         renderFinanceInstallmentOrders();
     });
     initFinanceInstallments();
